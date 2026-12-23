@@ -73,6 +73,28 @@ class Storage:
                     channel TEXT NOT NULL,
                     status TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    occurred_at TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    action TEXT NOT NULL CHECK (
+                        action IN ('ENTITY_CREATED', 'TRANSACTION_CREATED', 'INVESTIGATION_VIEWED')
+                    ),
+                    object_type TEXT NOT NULL CHECK (object_type IN ('entity', 'transaction')),
+                    object_id TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_audit_events_time
+                    ON audit_events(occurred_at DESC, event_id DESC);
+                CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_update
+                BEFORE UPDATE ON audit_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit events are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_delete
+                BEFORE DELETE ON audit_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit events are append-only');
+                END;
                 CREATE INDEX IF NOT EXISTS idx_transactions_from_time
                     ON transactions(from_entity_id, occurred_at);
                 CREATE INDEX IF NOT EXISTS idx_transactions_to_time
@@ -105,7 +127,9 @@ class Storage:
             "status": row["status"],
         }
 
-    def create_entity(self, item: EntityCreate) -> dict[str, Any]:
+    def create_entity(
+        self, item: EntityCreate, request_id: str | None = None
+    ) -> dict[str, Any]:
         created_at = datetime.now(UTC).isoformat()
         try:
             with self.connection() as conn:
@@ -113,6 +137,9 @@ class Storage:
                     "INSERT INTO entities(entity_id, name, entity_type, jurisdiction, created_at) "
                     "VALUES (?, ?, ?, ?, ?)",
                     (item.entity_id, item.name, item.entity_type, item.jurisdiction, created_at),
+                )
+                self._insert_audit_event(
+                    conn, "ENTITY_CREATED", "entity", item.entity_id, request_id, created_at
                 )
         except sqlite3.IntegrityError as exc:
             raise DuplicateRecordError(item.entity_id) from exc
@@ -134,8 +161,11 @@ class Storage:
         with self.connection() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
 
-    def create_transaction(self, item: TransactionCreate) -> dict[str, Any]:
+    def create_transaction(
+        self, item: TransactionCreate, request_id: str | None = None
+    ) -> dict[str, Any]:
         timestamp = item.occurred_at.astimezone(UTC).isoformat()
+        ingested_at = datetime.now(UTC).isoformat()
         try:
             with self.connection() as conn:
                 conn.execute(
@@ -151,6 +181,14 @@ class Storage:
                         item.channel,
                         item.status,
                     ),
+                )
+                self._insert_audit_event(
+                    conn,
+                    "TRANSACTION_CREATED",
+                    "transaction",
+                    item.transaction_id,
+                    request_id,
+                    ingested_at,
                 )
         except sqlite3.IntegrityError as exc:
             raise DuplicateRecordError(item.transaction_id) from exc
@@ -174,6 +212,39 @@ class Storage:
     def count_transactions(self) -> int:
         with self.connection() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0])
+
+    @staticmethod
+    def _insert_audit_event(
+        conn: sqlite3.Connection,
+        action: str,
+        object_type: str,
+        object_id: str,
+        request_id: str | None,
+        occurred_at: str | None = None,
+    ) -> None:
+        correlation_id = request_id or uuid.uuid4().hex
+        if not correlation_id.isalnum() or len(correlation_id) > 64:
+            raise ValueError("request_id must contain 1-64 alphanumeric characters")
+        conn.execute(
+            "INSERT INTO audit_events(occurred_at, request_id, action, object_type, object_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (occurred_at or datetime.now(UTC).isoformat(), correlation_id, action, object_type, object_id),
+        )
+
+    def record_investigation_view(self, entity_id: str, request_id: str) -> None:
+        with self.connection() as conn:
+            self._insert_audit_event(
+                conn, "INVESTIGATION_VIEWED", "entity", entity_id, request_id
+            )
+
+    def list_audit_events(self, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT event_id, occurred_at, request_id, action, object_type, object_id "
+                "FROM audit_events ORDER BY event_id DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def read_analysis_snapshot(
         self,
@@ -251,7 +322,7 @@ class Storage:
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             ).fetchall()
         }
-        return {"entities", "transactions"}.issubset(tables)
+        return {"entities", "transactions", "audit_events"}.issubset(tables)
 
     @staticmethod
     def _copy_database(

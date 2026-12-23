@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -37,6 +38,8 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
 
     @app.middleware("http")
     async def api_key_guard(request: Request, call_next: Any) -> Any:
+        request_id = uuid.uuid4().hex
+        request.state.request_id = request_id
         if (
             config.api_key
             and request.url.path.startswith("/api/v1/")
@@ -47,9 +50,14 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
                 return JSONResponse(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     content={"detail": "Valid X-API-Key header required"},
-                    headers={"WWW-Authenticate": "ApiKey"},
+                    headers={
+                        "WWW-Authenticate": "ApiKey",
+                        "X-Request-ID": request_id,
+                    },
                 )
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
 
     def analysis_snapshot(subject_entity_id: str | None = None) -> dict[str, Any]:
         source = repository.read_analysis_snapshot(
@@ -94,9 +102,9 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         tags=["entities"],
         dependencies=secured,
     )
-    def create_entity(item: EntityCreate) -> dict[str, Any]:
+    def create_entity(item: EntityCreate, request: Request) -> dict[str, Any]:
         try:
-            return repository.create_entity(item)
+            return repository.create_entity(item, request_id=request.state.request_id)
         except DuplicateRecordError as exc:
             raise HTTPException(status_code=409, detail="entity_id already exists") from exc
 
@@ -131,13 +139,13 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         tags=["transactions"],
         dependencies=secured,
     )
-    def create_transaction(item: TransactionCreate) -> dict[str, Any]:
+    def create_transaction(item: TransactionCreate, request: Request) -> dict[str, Any]:
         if repository.get_entity(item.from_entity_id) is None:
             raise HTTPException(status_code=404, detail="Source entity not found")
         if repository.get_entity(item.to_entity_id) is None:
             raise HTTPException(status_code=404, detail="Destination entity not found")
         try:
-            return repository.create_transaction(item)
+            return repository.create_transaction(item, request_id=request.state.request_id)
         except DuplicateRecordError as exc:
             raise HTTPException(status_code=409, detail="transaction_id already exists") from exc
 
@@ -152,6 +160,14 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         offset: int = Query(default=0, ge=0, le=1_000_000),
     ) -> list[dict[str, Any]]:
         return repository.list_transactions(limit=limit, offset=offset)
+
+    @app.get("/api/v1/audit-events", tags=["operations"], dependencies=secured)
+    def list_audit_events(
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ) -> dict[str, Any]:
+        items = repository.list_audit_events(limit=limit, offset=offset)
+        return {"count": len(items), "limit": limit, "offset": offset, "items": items}
 
     @app.get("/api/v1/analytics/summary", tags=["analysis"], dependencies=secured)
     def analytics_summary() -> dict[str, Any]:
@@ -226,6 +242,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
     @app.get("/api/v1/investigations/{entity_id}", tags=["analysis"], dependencies=secured)
     def investigate(
         entity_id: str,
+        request: Request,
         hops: int = Query(default=1, ge=1, le=2),
         transaction_limit: int = Query(default=200, ge=1, le=1000),
     ) -> dict[str, Any]:
@@ -251,6 +268,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         alerts = [
             item for item in snapshot["alerts"] if set(item["entity_ids"]).intersection(connected)
         ]
+        repository.record_investigation_view(entity_id, request.state.request_id)
         return {
             "subject": entity,
             "connected_entities": [all_entities[item] for item in sorted(connected) if item in all_entities],

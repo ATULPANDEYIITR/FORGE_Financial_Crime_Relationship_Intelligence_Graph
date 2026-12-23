@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -83,3 +84,28 @@ def test_backup_and_restore_never_overwrite_existing_files(tmp_path) -> None:
     assert Storage.verify_database_file(invalid_backup) is False
     with pytest.raises(ValueError, match="missing, corrupt"):
         Storage.restore_from(invalid_backup, tmp_path / "restored.db")
+
+
+
+def test_audit_events_are_append_only() -> None:
+    storage = Storage(":memory:")
+    storage.create_entity(
+        EntityCreate(entity_id="AUDIT-1", name="Audit Entity", entity_type="account"),
+        request_id="request123",
+    )
+
+    events = storage.list_audit_events()
+
+    assert len(events) == 1
+    assert events[0]["action"] == "ENTITY_CREATED"
+    assert events[0]["request_id"] == "request123"
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        with storage.connection() as conn:
+            conn.execute(
+                "UPDATE audit_events SET object_id = ? WHERE event_id = ?",
+                ("CHANGED", events[0]["event_id"]),
+            )
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        with storage.connection() as conn:
+            conn.execute("DELETE FROM audit_events WHERE event_id = ?", (events[0]["event_id"],))
+    assert storage.list_audit_events()[0]["object_id"] == "AUDIT-1"

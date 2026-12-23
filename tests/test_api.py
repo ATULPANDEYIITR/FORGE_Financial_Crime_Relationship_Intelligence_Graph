@@ -251,3 +251,58 @@ def test_investigation_reports_when_analysis_transaction_window_is_capped(tmp_pa
     assert payload["transactions_truncated"] is True
     assert payload["transaction_window_truncated"] is True
     assert payload["analysis_truncated"] is True
+
+
+
+def test_audit_events_correlate_writes_and_investigation_views_without_payload_data(
+    tmp_path,
+) -> None:
+    client = make_client(tmp_path)
+    first_entity = client.post("/api/v1/entities", json=entity_payload("AUDIT-A"))
+    second_entity = client.post("/api/v1/entities", json=entity_payload("AUDIT-B"))
+    transaction = client.post(
+        "/api/v1/transactions",
+        json=transaction_payload("AUDIT-TX", "AUDIT-A", "AUDIT-B"),
+    )
+    investigation = client.get("/api/v1/investigations/AUDIT-A")
+
+    assert first_entity.status_code == 201
+    assert second_entity.status_code == 201
+    assert transaction.status_code == 201
+    assert investigation.status_code == 200
+    request_ids = {
+        first_entity.headers["X-Request-ID"],
+        second_entity.headers["X-Request-ID"],
+        transaction.headers["X-Request-ID"],
+        investigation.headers["X-Request-ID"],
+    }
+    assert len(request_ids) == 4
+    assert all(len(request_id) == 32 for request_id in request_ids)
+
+    response = client.get("/api/v1/audit-events?limit=20")
+    assert response.status_code == 200
+    events = response.json()["items"]
+    assert len(events) == 4
+    recorded = {
+        (item["action"], item["object_type"], item["object_id"], item["request_id"])
+        for item in events
+    }
+    assert ("ENTITY_CREATED", "entity", "AUDIT-A", first_entity.headers["X-Request-ID"]) in recorded
+    assert ("ENTITY_CREATED", "entity", "AUDIT-B", second_entity.headers["X-Request-ID"]) in recorded
+    assert (
+        "TRANSACTION_CREATED",
+        "transaction",
+        "AUDIT-TX",
+        transaction.headers["X-Request-ID"],
+    ) in recorded
+    assert (
+        "INVESTIGATION_VIEWED",
+        "entity",
+        "AUDIT-A",
+        investigation.headers["X-Request-ID"],
+    ) in recorded
+    assert all(
+        set(item) == {"event_id", "occurred_at", "request_id", "action", "object_type", "object_id"}
+        for item in events
+    )
+    assert client.get("/api/v1/audit-events?limit=1&offset=1").json()["count"] == 1
