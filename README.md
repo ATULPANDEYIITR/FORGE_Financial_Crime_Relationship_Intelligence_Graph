@@ -183,7 +183,7 @@ NetworkX directed graph
 JSON API responses + OpenAPI documentation
 ~~~
 
-The package is divided into configuration, request schemas, persistence, graph analysis, HTTP routes, and command-line utilities. SQLite avoids a mandatory external database service. Analysis uses a bounded recent transaction window and the graph endpoint enforces explicit node and edge limits.
+The package is divided into configuration, request schemas, persistence, graph analysis, HTTP routes, and command-line utilities. SQLite avoids a mandatory external database service. Each summary, alert, graph, and investigation response reads entity records, transaction records, and source counts inside one explicit SQLite read transaction. This gives each response a consistent database view while retaining bounded entity and recent-transaction windows; the graph endpoint also enforces explicit node and edge limits.
 
 ## Tests and CI
 

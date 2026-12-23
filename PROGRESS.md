@@ -2,7 +2,7 @@
 
 ## Current state
 
-Third hardening pass is complete. Investigation output now reports matched and returned transaction counts, pagination is available for entity and transaction lists, and configuration validation applies to direct Settings construction as well as environment-loaded settings. Graph caps, evidence traceability and API security protections remain in place. Latest implementation commit `150766387063c7f4392e80136de4f2faabe3f146` passed hosted CI run #9.
+Fourth hardening pass is complete. Analysis responses now read bounded entities, transactions, source counts, and investigation subjects from one explicit SQLite read transaction. This keeps summary, alert, graph, and investigation output internally consistent when concurrent writes occur. The implementation is committed as `db4c2900c9d2eb5e9b0f1b1aff3729b8eb6e5b3d`; hosted CI run #12 passed on Python 3.11, 3.12, and 3.13 with Ruff clean and 23 tests passing.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -23,6 +23,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Centralized truncation detection so summary, alert, graph, and investigation endpoints report omitted records consistently.
 - Resolved Ruff type-annotation and import findings reported by the initial hardening CI runs.
 - Added bounded offset pagination to entity and transaction list endpoints, preserving deterministic entity-ID and timestamp/transaction-ID ordering.
+- Added an explicit SQLite read transaction for analysis snapshots so bounded records, total counts, and investigation subject lookup share one consistent view.
 - Made investigation transaction output configurable from 1 to 1,000 records and added matched/returned counts plus explicit result-window and response truncation flags.
 - Reused the same bounded transaction snapshot for investigation results to avoid an extra transaction read.
 - Centralized Settings validation so direct construction and environment loading both enforce finite positive thresholds, positive integer limits, built-in caps, port range, host formatting, API-key rules and allowed log levels.
@@ -39,6 +40,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Previous hardening pass: GitHub Actions run #7 (`51229521552`) passed on Python 3.11, 3.12, and 3.13 with 18 tests per job.
 - Third hardening pass: GitHub Actions run #9 (`51230498153`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and `pytest -q` with 22 tests passing.
 - Documentation follow-up: GitHub Actions run #10 (`51230606934`) also passed on all three Python versions with Ruff clean and 22 tests passing.
+- Consistent-analysis snapshot: GitHub Actions run #12 (`51232955593`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 23 tests.
 - Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.

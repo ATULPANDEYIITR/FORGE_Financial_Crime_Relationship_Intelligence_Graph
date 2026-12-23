@@ -7,6 +7,7 @@
 - Return HTTP 503 when database readiness checks fail.
 - Require API keys to contain at least 32 characters and reject example placeholders or unsafe non-local binds.
 - Add a Docker build-context ignore file and leave the example API key blank.
+- Read analysis records, subject entities, and source counts from one consistent SQLite snapshot.
 - Add stable offset pagination for entity and transaction list routes.
 - Make investigation transaction limits configurable and expose match counts and truncation metadata.
 - Validate numeric, host, port, threshold and log-level settings for environment-loaded and directly constructed Settings objects.
