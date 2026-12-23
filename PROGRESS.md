@@ -2,7 +2,7 @@
 
 ## Current state
 
-Second hardening pass: graph evidence is traceable, graph edge limits are enforced during analysis, API readiness returns a meaningful HTTP status, and non-local deployment requires a strong non-placeholder API key.
+Second hardening pass is complete. Graph construction is capped before graph algorithms run, alert evidence is traceable, API readiness returns HTTP 503 when the database check fails, and non-local binding requires a strong non-placeholder API key. Latest implementation commit `3dfb23ca1bb056881c2f950956a5ea9167dd2530` passed the hosted CI matrix.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -20,6 +20,8 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added automatic local .env loading and a regression test confirming process environment variables take precedence.
 - Added automated tests, package metadata, dependency manifests, CI workflow, Dockerfile, Compose configuration, .env.example, README, PLAN, and CHANGELOG.
 - Enforced graph-edge limits during snapshot creation and included supporting transaction IDs for velocity, hub and circular-flow signals; evidence lists are capped at 100 IDs with an explicit evidence_truncated flag.
+- Centralized truncation detection so summary, alert, graph, and investigation endpoints report omitted records consistently.
+- Resolved Ruff type-annotation and import findings reported by the initial hardening CI runs.
 - Changed failed database readiness checks to HTTP 503.
 - Required non-local listeners to use a non-placeholder API key of at least 32 characters and changed .env.example to leave the key blank until configured.
 - Added .dockerignore to keep Git metadata, local data, secrets, and build/test artifacts out of the Docker build context.
@@ -30,8 +32,8 @@ The original repository was a starter: a placeholder main.py, a README title onl
 
 - Baseline starter: python -m pytest -q -> 1 passed (assertion-only test).
 - Previous implementation: python -m pytest -q -> 14 passed.
-- Current hardening pass: 18 tests are defined, including graph-cap, evidence-traceability, readiness-status and API-key validation checks; final local execution is pending.
-- python -m compileall -q src tests main.py -> passed.
+- Current hardening pass: GitHub Actions run #7 (`51229521552`) passed on Python 3.11, 3.12, and 3.13. All three matrix jobs passed `ruff check .` and `pytest -q`; each reported 18 passing tests.
+- Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.
 - Live Uvicorn smoke test -> health endpoint returned ok, authenticated summary returned successfully, and unauthenticated data route returned HTTP 401.
@@ -39,10 +41,10 @@ The original repository was a starter: a placeholder main.py, a README title onl
 
 ## External verification blockers
 
-- The .env regression test and full 14-test suite passed locally after the configuration fix.
+- Earlier implementation: the local 14-test suite passed after the `.env` configuration fix. The expanded 18-test suite is verified by hosted CI on Python 3.11-3.13.
 - Local Git clone and Git push are unavailable from this execution environment because DNS resolution for github.com fails. Repository commits and branch updates were made using the connected GitHub Git-data API instead.
-- No GitHub Actions run or commit status was returned for the delivery commit. The workflow file is present, but hosted CI is not reported as passing.
-- Ruff is declared in development dependencies and CI, but the local runtime does not have Ruff installed; the lint command could not run locally.
+- Hosted CI run #7 passed on implementation commit `3dfb23ca1bb056881c2f950956a5ea9167dd2530`; the documentation follow-up will also trigger CI.
+- Ruff could not be run in the local runtime, but the hosted Ruff lint step passed on all three supported Python versions.
 - Docker is not installed in this runtime, so image build and Compose deployment could not be executed here.
 - A clean network clone cannot be completed while github.com DNS resolution is unavailable.
 - The GitHub integration can create backup branches and commits, but does not expose tag or release creation. backup-before-agent is a verified backup branch; no backup or release tag is claimed.
@@ -58,10 +60,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 
 ## Remaining work
 
-1. Execute the expanded 18-test suite and Python compilation after the current hardening changes; run Ruff and Docker checks when those tools are available.
-
-2. Run GitHub Actions and resolve any failures reported by the hosted runner.
-3. Verify a clean clone installation/build/test/run on a networked machine.
-4. Run Ruff and Docker/Compose checks in an environment with those tools installed.
-5. Create backup/release tags using a tag-capable GitHub operation.
-6. Deploy only after a reviewed production hosting, authentication, privacy, encryption, monitoring, and backup configuration exists.
+1. Verify a fresh clone installation, build, test, and run on a networked machine. This runtime cannot resolve `github.com` for a conventional clone.
+2. Build and run the Docker/Compose deployment in an environment with Docker installed.
+3. Create backup/release tags using a tag-capable GitHub operation.
+4. Deploy only after reviewed production hosting, authentication, privacy, encryption, monitoring, and backup configuration exists.

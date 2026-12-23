@@ -17,7 +17,7 @@
 - [x] Add Python packaging, CI, Docker, and Compose configuration.
 - [x] Document setup, API usage, thresholds, architecture, security limits, and troubleshooting.
 - [ ] Verify a fresh Git clone can install, build, test, and run using only this README (blocked by unavailable DNS resolution to github.com in this runtime).
-- [ ] Confirm hosted CI results after the final commits.
+- [x] Confirm hosted CI for the hardening implementation commit: run #7 passed Ruff and all 18 tests on Python 3.11, 3.12, and 3.13.
 - [ ] Create and push backup and release tags (tag/release creation is not exposed by the connected GitHub integration).
 
 ## Milestones
