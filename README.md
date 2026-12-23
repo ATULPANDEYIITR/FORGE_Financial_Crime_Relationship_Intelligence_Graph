@@ -14,6 +14,7 @@ FORGE is a local-first relationship-analysis service for exploring synthetic or 
 - Summary, alert, bounded graph, health, and entity-investigation API endpoints.
 - Stable offset pagination for entity and transaction lists, plus configurable bounded transaction detail in investigations.
 - Optional API-key authentication, interactive OpenAPI documentation, and a synthetic sample-data command.
+- Request-correlated audit events for entity creation, transaction creation, and investigation views.
 - Automated tests, CI, Docker, and local-only Compose configuration.
 
 ## Requirements
@@ -116,12 +117,17 @@ All data endpoints are under /api/v1.
 | GET | /entities/{entity_id} | Retrieve one entity |
 | POST | /transactions | Create a transaction between existing entities |
 | GET | /transactions | List transactions; limit 1-1000, offset 0-1,000,000 |
+| GET | /audit-events | List audit events; limit 1-1000, offset 0-1,000,000 |
 | GET | /analytics/summary | Counts and alert summary |
 | GET | /alerts | Explainable signals; min_score 0-100 |
 | GET | /graph | Graph nodes and directed edges; bounded node/edge limits |
 | GET | /investigations/{entity_id} | One- or two-hop investigation; transaction_limit 1-1000 (default 200) |
 
 Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced entities return 404, and invalid input returns 422. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected. Entity lists are ordered by entity ID. Transaction lists are ordered newest first, with transaction ID as a stable tie-breaker. Both list endpoints support bounded offset pagination. Investigation responses report matched and returned transaction counts and explicitly flag result truncation, including when the underlying analysis window is capped.
+
+Every API response includes a server-generated X-Request-ID header. The audit endpoint records entity creation, transaction creation, and successful investigation views with a timestamp, action, object identifier, and request ID. It does not store names, amounts, currencies, or full request payloads. Audit events are paginated and protected by the same API-key gate as the other data routes.
+
+Audit events are append-only at the application database level: SQLite triggers reject ordinary UPDATE and DELETE statements. This is not tamper-proof storage because an administrator with direct database access can still alter the file or schema. The shared API key does not identify an individual analyst; request IDs provide request correlation, not user attribution. Production deployments should forward audit events to a separately controlled, immutable logging service and use per-user authentication.
 
 ### Entity example
 
@@ -239,6 +245,7 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 - Bind to localhost by default. Non-local binding is rejected unless FORGE_API_KEY contains at least 32 characters. Known example placeholders are rejected.
 - Keep .env and database files out of version control. Rotate the API key if exposed.
 - The API key is a shared-secret gate, not a user identity system, role model, or enterprise authentication solution.
+- The local audit trail improves traceability but is not a tamper-proof or independently administered audit system. The shared API key cannot attribute actions to an individual user.
 - SQLite does not encrypt data at rest. Protect the filesystem and backups.
 - Backup files contain entity and transaction records. FORGE does not encrypt backup files; protect them with encrypted storage, restrictive access permissions, and retention controls.
 - Do not ingest customer or case data until privacy review, lawful basis, data minimization, retention, encryption, access controls, auditability, and incident response are addressed.

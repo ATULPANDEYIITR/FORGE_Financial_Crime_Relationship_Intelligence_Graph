@@ -2,7 +2,7 @@
 
 ## Current state
 
-Fifth hardening pass is complete. Analysis responses use one consistent SQLite read transaction, and operators can create verified online backups, check backup integrity and required tables, and restore to a new database path without overwriting an existing file. The recovery implementation is committed as `d9d8a5429c913daa93e6bd79a03b82b804887760`; hosted CI run #14 passed on Python 3.11, 3.12, and 3.13 with Ruff clean and 25 tests passing.
+Sixth hardening pass is complete. FORGE now records request-correlated audit events for entity creation, transaction creation, and successful investigation views. Entity/transaction writes and their audit records share one database transaction. SQLite triggers reject ordinary audit-event updates and deletes, and backup verification checks that both protection triggers exist. Latest code commit `7515bcf4a7bdd52cfded9aefaec5769491147352` passed hosted CI run #17 on Python 3.11, 3.12, and 3.13 with Ruff clean and 28 tests passing.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -25,6 +25,9 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added bounded offset pagination to entity and transaction list endpoints, preserving deterministic entity-ID and timestamp/transaction-ID ordering.
 - Added an explicit SQLite read transaction for analysis snapshots so bounded records, total counts, and investigation subject lookup share one consistent view.
 - Added SQLite online backup creation, integrity and required-schema verification, and safe restore to a new destination path. Existing backup and restore destinations are never overwritten.
+- Added request-correlated audit events for entity creation, transaction creation, and investigation views. Entity and transaction writes store their audit record in the same transaction; SQLite triggers reject ordinary updates and deletes.
+- Added a paginated API route for audit events, server-generated X-Request-ID response headers, and API-key protection for audit-log access.
+- Made backup verification check the audit append-only triggers and added tests for missing guards and unauthorized audit-log access.
 - Made investigation transaction output configurable from 1 to 1,000 records and added matched/returned counts plus explicit result-window and response truncation flags.
 - Reused the same bounded transaction snapshot for investigation results to avoid an extra transaction read.
 - Centralized Settings validation so direct construction and environment loading both enforce finite positive thresholds, positive integer limits, built-in caps, port range, host formatting, API-key rules and allowed log levels.
@@ -43,6 +46,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Documentation follow-up: GitHub Actions run #10 (`51230606934`) also passed on all three Python versions with Ruff clean and 22 tests passing.
 - Consistent-analysis snapshot: GitHub Actions run #12 (`51232955593`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 23 tests.
 - SQLite backup and restore: GitHub Actions run #14 (`51233285326`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 25 tests.
+- Audit trail and guard verification: GitHub Actions run #17 (`51233933701`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 28 tests.
 - Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.
@@ -64,6 +68,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 
 - SQLite is used by default to avoid a mandatory database service.
 - The service binds to localhost by default; main.py refuses non-local binding without FORGE_API_KEY.
+- Request IDs correlate requests with audit events but do not identify an individual analyst. The local SQLite audit trail is not tamper-proof against an administrator with direct file or schema access.
 - Rule scores are triage points, not probabilities or findings. Nominal high-value thresholds are applied per stated currency without conversion.
 - Demo records are synthetic. No customer, account-holder, or production case data was added.
 - No external service, paid resource, secret, hosting environment, or production data store was provisioned.

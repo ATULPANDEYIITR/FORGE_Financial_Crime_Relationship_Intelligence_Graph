@@ -18,6 +18,9 @@
 - [x] Read analysis entities, transactions, source counts, and investigation subject from one consistent SQLite read transaction.
 - [x] Create consistent SQLite backups with integrity/schema verification.
 - [x] Restore verified backups to a new destination without overwriting existing database files.
+- [x] Record entity creation, transaction creation, and successful investigation views in a correlated audit trail.
+- [x] Protect audit events from ordinary SQL updates and deletes; verify the protection triggers in backup checks.
+- [x] Expose paginated, API-key-protected audit events and server-generated request correlation IDs.
 - [x] Protect API data routes with an optional API key and default to localhost binding.
 - [x] Add tests for behavior, validation, conflicts, authorization, and persistence.
 - [x] Add Python packaging, CI, Docker, and Compose configuration.
@@ -28,6 +31,7 @@
 - [x] Confirm hosted CI for the documentation follow-up: run #10 passed Ruff and all 22 tests on Python 3.11, 3.12, and 3.13.
 - [x] Confirm hosted CI for the consistent-analysis snapshot: run #12 passed Ruff and all 23 tests on Python 3.11, 3.12, and 3.13.
 - [x] Confirm hosted CI for backup and restore: run #14 passed Ruff and all 25 tests on Python 3.11, 3.12, and 3.13.
+- [x] Confirm hosted CI for audit trail and guard verification: run #17 passed Ruff and all 28 tests on Python 3.11, 3.12, and 3.13.
 - [ ] Create and push backup and release tags (tag/release creation is not exposed by the connected GitHub integration).
 
 ## Milestones
