@@ -9,9 +9,11 @@
 - Add a Docker build-context ignore file and leave the example API key blank.
 - Add request-correlated audit events for entity creation, transaction creation, and investigation views, with application-level append-only triggers.
 - Version SQLite schema migrations, preserve version-0 records during the version-1 upgrade, and reject databases from newer unsupported versions.
-- Make health checks validate database schema and audit triggers, and report degraded readiness when those controls are missing.
+- Make health checks validate database schema, audit triggers, and foreign-key integrity; reject databases with orphaned transaction references.
+- Reject INSERT OR REPLACE attempts against existing audit event IDs and require all three append-only guards during backup verification.
 - Return a snapshot-consistent total audit-event count alongside each paginated audit page.
 - Run CI across Ubuntu and Windows with Python 3.11, 3.12, and 3.13; add end-to-end backup/verify/restore CLI coverage.
+- Build and smoke-test the Docker Compose service in hosted CI, including health, API-key authorization, and restricted container settings.
 - Add verified SQLite online backups, integrity/schema checks, and non-overwriting restore to a new path.
 - Read analysis records, subject entities, and source counts from one consistent SQLite snapshot.
 - Add stable offset pagination for entity and transaction list routes.

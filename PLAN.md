@@ -20,11 +20,14 @@
 - [x] Restore verified backups to a new destination without overwriting existing database files.
 - [x] Record entity creation, transaction creation, and successful investigation views in a correlated audit trail.
 - [x] Protect audit events from ordinary SQL updates and deletes; verify the protection triggers in backup checks.
+- [x] Block replacement of existing audit event IDs and require all three audit-protection triggers.
 - [x] Expose paginated, API-key-protected audit events and server-generated request correlation IDs.
 - [x] Version SQLite schema changes, migrate version-0 databases transactionally, and reject unsupported future schema versions.
 - [x] Include schema and audit-trigger checks in database readiness responses.
+- [x] Check foreign-key consistency during readiness and backup verification.
 - [x] Return snapshot-consistent total counts for paginated audit-event responses.
 - [x] Run the CI matrix on Ubuntu and Windows for Python 3.11, 3.12, and 3.13.
+- [x] Build and smoke-test the Docker Compose service in hosted CI, including health and API-key behavior.
 - [x] Cover backup, verification, and restore CLI commands end to end.
 - [x] Protect API data routes with an optional API key and default to localhost binding.
 - [x] Add tests for behavior, validation, conflicts, authorization, and persistence.
@@ -41,6 +44,9 @@
 - [x] Confirm hosted CI on Ubuntu and Windows with backup/restore CLI coverage: run #21 passed Ruff and all 31 tests across all six combinations.
 - [x] Confirm hosted CI for audit pagination: run #22 passed Ruff and all 31 tests across all six combinations.
 - [x] Confirm hosted CI for database readiness checks: run #23 passed Ruff and all 33 tests across all six combinations.
+- [x] Confirm hosted CI for foreign-key integrity: run #25 passed Ruff and all 34 tests across all six combinations.
+- [x] Confirm hosted CI for replacement-resistant audit guards: run #26 passed Ruff and all 36 tests across all six combinations.
+- [x] Confirm hosted CI for Docker Compose build and restricted-container smoke test: run #27 passed all six Python/OS jobs and the container job.
 - [ ] Create and push backup and release tags (tag/release creation is not exposed by the connected GitHub integration).
 
 ## Milestones

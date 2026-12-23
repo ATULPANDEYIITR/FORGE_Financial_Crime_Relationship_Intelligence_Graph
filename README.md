@@ -127,7 +127,7 @@ Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced 
 
 Every API response includes a server-generated X-Request-ID header. The audit endpoint records entity creation, transaction creation, and successful investigation views with a timestamp, action, object identifier, and request ID. It does not store names, amounts, currencies, or full request payloads. Audit events are paginated and protected by the same API-key gate as the other data routes. The response reports `total_events` across the audit table separately from `returned` for the current page; both values use one consistent SQLite read snapshot.
 
-Audit events are append-only at the application database level: SQLite triggers reject ordinary UPDATE and DELETE statements. This is not tamper-proof storage because an administrator with direct database access can still alter the file or schema. The shared API key does not identify an individual analyst; request IDs provide request correlation, not user attribution. Production deployments should forward audit events to a separately controlled, immutable logging service and use per-user authentication.
+Audit events are append-only at the application database level: SQLite triggers reject UPDATE, DELETE, and replacement of an existing event ID. Health and backup checks verify these guards and run a foreign-key consistency check. This is not tamper-proof storage because an administrator with direct database access can still alter the file or schema. The shared API key does not identify an individual analyst; request IDs provide request correlation, not user attribution. Production deployments should forward audit events to a separately controlled, immutable logging service and use per-user authentication.
 
 ### Entity example
 
@@ -224,7 +224,7 @@ ruff check .
 python -m compileall -q src tests main.py
 ~~~
 
-GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main. The test suite includes end-to-end backup, backup verification, and restore command coverage.
+GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main. The test suite includes end-to-end backup, backup verification, restore, schema migration, audit, and database integrity coverage. A separate Docker Compose job validates the deployment file, builds the image, starts the restricted container, checks health, and verifies authenticated and unauthenticated API behavior.
 
 ## Docker deployment
 
@@ -236,7 +236,7 @@ docker compose ps
 docker compose logs -f forge
 ~~~
 
-Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically.
+Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
 
 Do not expose the port publicly without a reviewed TLS-terminating reverse proxy, strong secrets management, access controls, audit logging, encryption, backup/restore procedures, and operational monitoring.
 
