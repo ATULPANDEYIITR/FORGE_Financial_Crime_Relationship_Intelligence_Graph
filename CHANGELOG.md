@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Enforce graph relationship caps during analysis and report truncated snapshots.
+- Add supporting transaction IDs to velocity, counterparty-hub and circular-flow alerts.
+- Return HTTP 503 when database readiness checks fail.
+- Require API keys to contain at least 32 characters and reject example placeholders or unsafe non-local binds.
+- Add a Docker build-context ignore file and leave the example API key blank.
+
 ## 0.1.0 - 2026-12-23
 
 - Replace the initialization placeholder with a FastAPI relationship-intelligence service.

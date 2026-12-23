@@ -8,6 +8,10 @@
 - [x] Build a directed relationship graph from posted transactions.
 - [x] Emit explainable signals for high-value activity, transaction velocity, high-degree counterparties, and short directed cycles.
 - [x] Provide bounded graph, alert, summary, and entity-investigation API endpoints.
+- [x] Enforce graph edge limits during analysis and clearly report truncated snapshots.
+- [x] Attach supporting transaction IDs to velocity, counterparty-hub, and circular-flow signals with an evidence truncation flag.
+- [x] Return HTTP 503 when database readiness checks fail.
+- [x] Reject weak API keys, placeholders and non-local binds without a sufficiently long key.
 - [x] Protect API data routes with an optional API key and default to localhost binding.
 - [x] Add tests for behavior, validation, conflicts, authorization, and persistence.
 - [x] Add Python packaging, CI, Docker, and Compose configuration.

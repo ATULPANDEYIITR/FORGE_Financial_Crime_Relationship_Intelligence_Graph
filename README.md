@@ -33,7 +33,7 @@ Copy-Item .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ~~~
 
-Put the generated value in FORGE_API_KEY inside .env. Do not commit .env. The application defaults to 127.0.0.1:8000.
+Paste the generated value into FORGE_API_KEY inside .env. The key must contain at least 32 characters. The example file leaves it blank deliberately, so container startup fails safely until a real key is supplied. Do not commit .env. The application defaults to 127.0.0.1:8000.
 
 Start the service:
 
@@ -41,7 +41,7 @@ Start the service:
 python main.py
 ~~~
 
-Open http://127.0.0.1:8000/docs for the interactive API reference. The OpenAPI document is at /openapi.json. When FORGE_API_KEY is set, use the Swagger Authorize control or send the value in the X-API-Key header for data routes. The health endpoint does not require the key.
+Open http://127.0.0.1:8000/docs for the interactive API reference. The OpenAPI document is at /openapi.json. When FORGE_API_KEY is set, use the Swagger Authorize control or send the value in the X-API-Key header for data routes. The health endpoint does not require the key and returns HTTP 503 when the database check fails. Graph and analysis responses indicate when bounded snapshots omit relationships or records.
 
 macOS/Linux activation and installation:
 
@@ -142,7 +142,7 @@ Points are additive per entity and capped at 100. They are deterministic rule po
 |---|---|---|
 | FORGE_HOST | 127.0.0.1 | Bind address; non-local binding through main.py requires an API key |
 | FORGE_PORT | 8000 | HTTP port, 1-65535 |
-| FORGE_API_KEY | unset | Required in X-API-Key for data routes when configured |
+| FORGE_API_KEY | unset | Optional on localhost; at least 32 characters when set; required for non-local binding |
 | FORGE_DATABASE_PATH | data/forge.db | SQLite database file |
 | FORGE_HIGH_VALUE_THRESHOLD | 100000 | Nominal amount threshold |
 | FORGE_VELOCITY_COUNT | 5 | Minimum involved transactions for velocity signal |
@@ -150,10 +150,10 @@ Points are additive per entity and capped at 100. They are deterministic rule po
 | FORGE_HIGH_DEGREE_THRESHOLD | 4 | Minimum distinct counterparties |
 | FORGE_MAX_ANALYSIS_TRANSACTIONS | 20000 | Maximum recent transactions in one analysis request |
 | FORGE_MAX_GRAPH_NODES | 1000 | Maximum entities loaded into an analysis snapshot |
-| FORGE_MAX_GRAPH_EDGES | 5000 | Maximum graph response edges |
+| FORGE_MAX_GRAPH_EDGES | 5000 | Maximum directed relationships included in each analysis snapshot |
 | FORGE_LOG_LEVEL | info | Uvicorn log level |
 
-Numeric settings are validated at startup. Unsafe graph/transaction limits above the built-in caps are rejected.
+Numeric settings are validated at startup. Unsafe graph/transaction limits above the built-in caps are rejected. The graph edge cap applies before graph algorithms run; truncated analysis is flagged in summary, alert, graph and investigation responses. Velocity, counterparty-hub and circular-flow alerts include supporting transaction IDs, capped at 100 per alert with an evidence_truncated flag.
 
 ## Architecture
 
@@ -212,7 +212,7 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 
 ## Security and responsible use
 
-- Bind to localhost by default. main.py refuses non-local binding if FORGE_API_KEY is missing.
+- Bind to localhost by default. Non-local binding is rejected unless FORGE_API_KEY contains at least 32 characters. Known example placeholders are rejected.
 - Keep .env and database files out of version control. Rotate the API key if exposed.
 - The API key is a shared-secret gate, not a user identity system, role model, or enterprise authentication solution.
 - SQLite does not encrypt data at rest. Protect the filesystem and backups.
@@ -227,7 +227,7 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 - HTTP 409: entity and transaction identifiers are unique; use a new identifier.
 - HTTP 404 for a transfer: create both entities before posting the transaction.
 - HTTP 422: check the schema, uppercase three-letter currency, positive amount, timestamp, and identifier format.
-- Database locked or unavailable: stop duplicate local processes, verify data-directory write permissions, and check disk space. SQLite uses a 10-second busy timeout.
+- Database locked or unavailable: stop duplicate local processes, verify data-directory write permissions, and check disk space. SQLite uses a 10-second busy timeout. The health endpoint returns HTTP 503 when the database integrity check fails.
 - No alerts: confirm transactions have status posted and tune rule thresholds. No alerts is not proof of low risk.
 
 ## License
