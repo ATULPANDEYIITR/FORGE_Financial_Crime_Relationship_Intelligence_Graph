@@ -18,6 +18,7 @@
 - [x] Read analysis entities, transactions, source counts, and investigation subject from one consistent SQLite read transaction.
 - [x] Create consistent SQLite backups with integrity/schema verification.
 - [x] Restore verified backups to a new destination without overwriting existing database files.
+- [x] Restrict POSIX backup and restore file permissions and test platform-specific permission behavior.
 - [x] Record entity creation, transaction creation, and successful investigation views in a correlated audit trail.
 - [x] Protect audit events from ordinary SQL updates and deletes; verify the protection triggers in backup checks.
 - [x] Block replacement of existing audit event IDs and require all three audit-protection triggers.
@@ -30,6 +31,7 @@
 - [x] Build and smoke-test the Docker Compose service in hosted CI, including health and API-key behavior.
 - [x] Cover backup, verification, and restore CLI commands end to end.
 - [x] Protect API data routes with an optional API key and default to localhost binding.
+- [x] Map only actual unique-key violations to duplicate conflicts and preserve rollback behavior for other integrity failures.
 - [x] Add tests for behavior, validation, conflicts, authorization, and persistence.
 - [x] Add Python packaging, CI, Docker, and Compose configuration.
 - [x] Document setup, API usage, thresholds, architecture, security limits, and troubleshooting.
@@ -46,6 +48,8 @@
 - [x] Confirm hosted CI for database readiness checks: run #23 passed Ruff and all 33 tests across all six combinations.
 - [x] Confirm hosted CI for foreign-key integrity: run #25 passed Ruff and all 34 tests across all six combinations.
 - [x] Confirm hosted CI for replacement-resistant audit guards: run #26 passed Ruff and all 36 tests across all six combinations.
+- [x] Confirm hosted CI for integrity-error classification and rollback: run #29 passed Ruff and all 38 tests across the six Ubuntu/Windows combinations; Docker smoke passed.
+- [x] Confirm hosted CI for backup-file permissions: run #30 passed Ruff and 39 Linux tests plus 38 Windows tests with one POSIX-only skip; Docker smoke passed.
 - [x] Confirm hosted CI for Docker Compose build and restricted-container smoke test: run #27 passed all six Python/OS jobs and the container job.
 - [ ] Create and push backup and release tags (tag/release creation is not exposed by the connected GitHub integration).
 

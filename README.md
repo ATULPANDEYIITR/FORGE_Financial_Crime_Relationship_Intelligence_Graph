@@ -85,7 +85,7 @@ Restore only to a new destination. FORGE refuses to overwrite an existing file a
 forge restore backups/forge-manual.sqlite3 --destination data/forge-restored.db
 ~~~
 
-For a controlled recovery, stop the running FORGE process, restore to a new path, validate the restored database, and then start FORGE with FORGE_DATABASE_PATH set to that path. The restore command never replaces the active database automatically. Backups contain the full database and are not encrypted by FORGE; store them in access-controlled, encrypted storage and apply your retention policy.
+For a controlled recovery, stop the running FORGE process, restore to a new path, validate the restored database, and then start FORGE with FORGE_DATABASE_PATH set to that path. The restore command never replaces the active database automatically. Backups contain the full database and are not encrypted by FORGE; store them in access-controlled, encrypted storage and apply your retention policy. On POSIX systems, newly created backup and restored files are set to permission mode `0600`. On Windows, the destination directory's access-control rules apply, so create backups in a directory restricted to authorized service and operations accounts.
 
 Check service health:
 
@@ -123,7 +123,7 @@ All data endpoints are under /api/v1.
 | GET | /graph | Graph nodes and directed edges; bounded node/edge limits |
 | GET | /investigations/{entity_id} | One- or two-hop investigation; transaction_limit 1-1000 (default 200) |
 
-Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced entities return 404, and invalid input returns 422. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected. Entity lists are ordered by entity ID. Transaction lists are ordered newest first, with transaction ID as a stable tie-breaker. Both list endpoints support bounded offset pagination. Investigation responses report matched and returned transaction counts and explicitly flag result truncation, including when the underlying analysis window is capped.
+Creation returns HTTP 201. Primary-key and unique-identifier conflicts return 409, missing referenced entities return 404, and invalid input returns 422. Other SQLite integrity failures are not mislabeled as duplicate records; failed writes and their audit events roll back together. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected. Entity lists are ordered by entity ID. Transaction lists are ordered newest first, with transaction ID as a stable tie-breaker. Both list endpoints support bounded offset pagination. Investigation responses report matched and returned transaction counts and explicitly flag result truncation, including when the underlying analysis window is capped.
 
 Every API response includes a server-generated X-Request-ID header. The audit endpoint records entity creation, transaction creation, and successful investigation views with a timestamp, action, object identifier, and request ID. It does not store names, amounts, currencies, or full request payloads. Audit events are paginated and protected by the same API-key gate as the other data routes. The response reports `total_events` across the audit table separately from `returned` for the current page; both values use one consistent SQLite read snapshot.
 
@@ -248,6 +248,7 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 - The local audit trail improves traceability but is not a tamper-proof or independently administered audit system. The shared API key cannot attribute actions to an individual user.
 - SQLite does not encrypt data at rest. Protect the filesystem and backups.
 - Backup files contain entity and transaction records. FORGE does not encrypt backup files; protect them with encrypted storage, restrictive access permissions, and retention controls.
+- POSIX backup and restore files are created with mode `0600`. On Windows, secure the destination directory with restrictive ACLs because files inherit its access controls.
 - Do not ingest customer or case data until privacy review, lawful basis, data minimization, retention, encryption, access controls, auditability, and incident response are addressed.
 - The rules are intentionally transparent and incomplete. No alert should trigger an adverse customer decision without independent review and corroborating evidence.
 - This code is not a regulatory compliance certification, production AML platform, or substitute for institution-specific model validation.

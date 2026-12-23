@@ -2,7 +2,7 @@
 
 ## Current state
 
-Latest hardening pass is complete. Schema version 1 is applied transactionally, unsupported future versions are rejected, and readiness/backup verification checks SQLite integrity, required schema, all three audit guards, and foreign-key consistency. Audit writes and reads are transactionally correlated; event replacement is blocked; paginated responses distinguish total events from page size. The CI matrix runs on Ubuntu and Windows with Python 3.11, 3.12, and 3.13, followed by a Docker Compose build and runtime smoke test. Code commit `b39631d0da792e0cb5f8a659ddcae17010411a05` and workflow commit `fd87e4794bbbf7468733792ec78b6e6512aaeab9` passed hosted CI run #27 with 36 tests in each matrix job and a successful Docker Compose smoke test.
+Latest hardening pass is complete. Schema version 1 is applied transactionally, unsupported future versions are rejected, and readiness/backup verification checks SQLite integrity, required schema, all three audit guards, and foreign-key consistency. Audit writes and reads are transactionally correlated; event replacement is blocked; paginated responses distinguish total events from page size. Only primary-key/unique conflicts are reported as duplicates; other SQLite integrity failures propagate and roll back the original record plus its audit event. POSIX backup and restore files are published with mode 0600. The CI matrix runs on Ubuntu and Windows with Python 3.11, 3.12, and 3.13, followed by a Docker Compose build and runtime smoke test. Latest code commit `ebece7fa6540387c1ae145324e31d31c03bb0ee0` passed hosted CI run #30 with 39 tests on Linux, 38 tests plus one platform-specific skip on Windows, and a successful Docker Compose smoke test.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -28,6 +28,8 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added request-correlated audit events for entity creation, transaction creation, and investigation views. Entity and transaction writes store their audit record in the same transaction; SQLite triggers reject ordinary updates and deletes.
 - Added a paginated API route for audit events, server-generated X-Request-ID response headers, and API-key protection for audit-log access.
 - Made backup verification check the audit append-only triggers and added tests for missing guards and unauthorized audit-log access.
+- Restricted newly created backup and restore files to POSIX mode 0600; Windows uses the destination directory's inherited ACLs.
+- Mapped only SQLite primary-key and unique constraint failures to duplicate-record conflicts. Other integrity failures are re-raised so entity/transaction inserts and their audit events roll back without a false HTTP 409 classification.
 - Added a replacement-blocking audit trigger and made schema checks require all three append-only triggers.
 - Added foreign-key checks to database readiness and backup verification; orphaned transactions now make both checks fail.
 - Added Docker Compose configuration validation, image build, restricted-container startup, health-check verification, authenticated summary access, and unauthenticated-route rejection to hosted CI.
@@ -60,6 +62,8 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Database readiness hardening: GitHub Actions run #23 (`51234979932`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 33 tests per job.
 - Foreign-key integrity checks: GitHub Actions run #25 (`51235337595`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 34 tests per job.
 - Audit replacement protection: GitHub Actions run #26 (`51235471859`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 36 tests per job.
+- Integrity-error classification and atomic rollback: GitHub Actions run #29 (`51236433749`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 38 tests per job; Docker Compose smoke test passed.
+- Backup/restore file permissions: GitHub Actions run #30 (`51236774786`) passed on all six Ubuntu/Windows and Python combinations; Ubuntu jobs passed 39 tests, Windows jobs passed 38 with one POSIX-only permission test skipped. Docker Compose smoke test passed.
 - Docker Compose build and runtime: GitHub Actions run #27 (`51235722991`) passed all six Python/OS jobs with 36 tests each and the Docker Compose smoke test.
 - Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.

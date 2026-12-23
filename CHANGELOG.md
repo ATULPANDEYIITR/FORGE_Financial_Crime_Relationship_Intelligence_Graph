@@ -11,6 +11,8 @@
 - Version SQLite schema migrations, preserve version-0 records during the version-1 upgrade, and reject databases from newer unsupported versions.
 - Make health checks validate database schema, audit triggers, and foreign-key integrity; reject databases with orphaned transaction references.
 - Reject INSERT OR REPLACE attempts against existing audit event IDs and require all three append-only guards during backup verification.
+- Map only primary-key/unique constraint failures to duplicate-record conflicts; preserve other SQLite integrity failures and transaction rollbacks.
+- Publish SQLite backup and restore files with POSIX mode 0600; retain Windows directory ACL inheritance.
 - Return a snapshot-consistent total audit-event count alongside each paginated audit page.
 - Run CI across Ubuntu and Windows with Python 3.11, 3.12, and 3.13; add end-to-end backup/verify/restore CLI coverage.
 - Build and smoke-test the Docker Compose service in hosted CI, including health, API-key authorization, and restricted container settings.
