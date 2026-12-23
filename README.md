@@ -72,7 +72,7 @@ curl http://127.0.0.1:8000/api/v1/health
 Example authenticated requests:
 
 ~~~bash
-export FORGE_API_KEY="your-local-secret"
+export FORGE_API_KEY="$(python -c 'from dotenv import dotenv_values; print(dotenv_values(".env")["FORGE_API_KEY"])')"
 curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/analytics/summary
 curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/alerts
 curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/graph
