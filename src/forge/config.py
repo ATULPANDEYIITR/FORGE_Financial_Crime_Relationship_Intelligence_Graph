@@ -1,0 +1,69 @@
+"""Application configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    database_path: str = "data/forge.db"
+    api_key: str | None = None
+    high_value_threshold: Decimal = Decimal("100000")
+    velocity_count: int = 5
+    velocity_window_seconds: int = 3600
+    high_degree_threshold: int = 4
+    max_analysis_transactions: int = 20_000
+    max_graph_nodes: int = 1_000
+    max_graph_edges: int = 5_000
+    host: str = "127.0.0.1"
+    port: int = 8000
+    log_level: str = "info"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        """Create settings from environment variables, rejecting invalid limits."""
+        try:
+            threshold = Decimal(os.getenv("FORGE_HIGH_VALUE_THRESHOLD", "100000"))
+            velocity_count = int(os.getenv("FORGE_VELOCITY_COUNT", "5"))
+            velocity_window = int(os.getenv("FORGE_VELOCITY_WINDOW_SECONDS", "3600"))
+            degree_threshold = int(os.getenv("FORGE_HIGH_DEGREE_THRESHOLD", "4"))
+            max_transactions = int(os.getenv("FORGE_MAX_ANALYSIS_TRANSACTIONS", "20000"))
+            max_nodes = int(os.getenv("FORGE_MAX_GRAPH_NODES", "1000"))
+            max_edges = int(os.getenv("FORGE_MAX_GRAPH_EDGES", "5000"))
+            port = int(os.getenv("FORGE_PORT", "8000"))
+        except (ValueError, InvalidOperation) as exc:
+            raise ValueError("FORGE numeric settings must contain valid numbers") from exc
+
+        if not threshold.is_finite() or threshold <= 0:
+            raise ValueError("FORGE_HIGH_VALUE_THRESHOLD must be a positive finite number")
+        if min(velocity_count, velocity_window, degree_threshold, max_transactions, max_nodes, max_edges) < 1:
+            raise ValueError("FORGE count and limit settings must be positive")
+        if max_transactions > 100_000 or max_nodes > 1_000 or max_edges > 5_000:
+            raise ValueError("FORGE analysis limits exceed the supported safety caps")
+        if not 1 <= port <= 65535:
+            raise ValueError("FORGE_PORT must be between 1 and 65535")
+
+        api_key = os.getenv("FORGE_API_KEY") or None
+        database_path = os.getenv("FORGE_DATABASE_PATH", "data/forge.db")
+        if database_path != ":memory:":
+            database_path = str(Path(database_path).expanduser())
+            Path(database_path).parent.mkdir(parents=True, exist_ok=True)
+
+        return cls(
+            database_path=database_path,
+            api_key=api_key,
+            high_value_threshold=threshold,
+            velocity_count=velocity_count,
+            velocity_window_seconds=velocity_window,
+            high_degree_threshold=degree_threshold,
+            max_analysis_transactions=max_transactions,
+            max_graph_nodes=max_nodes,
+            max_graph_edges=max_edges,
+            host=os.getenv("FORGE_HOST", "127.0.0.1"),
+            port=port,
+            log_level=os.getenv("FORGE_LOG_LEVEL", "info").lower(),
+        )

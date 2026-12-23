@@ -1,0 +1,179 @@
+"""Small SQLite repository; SQL statements are parameterized and connections are scoped."""
+
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Iterator
+
+from forge.schemas import EntityCreate, TransactionCreate
+
+
+class DuplicateRecordError(Exception):
+    """Raised when an entity or transaction identifier already exists."""
+
+
+class Storage:
+    def __init__(self, database_path: str) -> None:
+        self._uri = database_path == ":memory:"
+        self.database_path = (
+            f"file:forge-{uuid.uuid4().hex}?mode=memory&cache=shared"
+            if self._uri
+            else str(Path(database_path).expanduser())
+        )
+        self._keeper = (
+            sqlite3.connect(self.database_path, uri=True, check_same_thread=False)
+            if self._uri
+            else None
+        )
+        if not self._uri:
+            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        self.initialize()
+
+    @contextmanager
+    def connection(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.database_path, timeout=10, uri=self._uri)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 10000")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def initialize(self) -> None:
+        with self.connection() as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS entities (
+                    entity_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    jurisdiction TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS transactions (
+                    transaction_id TEXT PRIMARY KEY,
+                    from_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    to_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    amount TEXT NOT NULL,
+                    currency TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    status TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_transactions_from_time
+                    ON transactions(from_entity_id, occurred_at);
+                CREATE INDEX IF NOT EXISTS idx_transactions_to_time
+                    ON transactions(to_entity_id, occurred_at);
+                CREATE INDEX IF NOT EXISTS idx_transactions_time
+                    ON transactions(occurred_at);
+                """
+            )
+
+    @staticmethod
+    def _entity(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "entity_id": row["entity_id"],
+            "name": row["name"],
+            "entity_type": row["entity_type"],
+            "jurisdiction": row["jurisdiction"],
+            "created_at": row["created_at"],
+        }
+
+    @staticmethod
+    def _transaction(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "transaction_id": row["transaction_id"],
+            "from_entity_id": row["from_entity_id"],
+            "to_entity_id": row["to_entity_id"],
+            "amount": Decimal(row["amount"]),
+            "currency": row["currency"],
+            "occurred_at": row["occurred_at"],
+            "channel": row["channel"],
+            "status": row["status"],
+        }
+
+    def create_entity(self, item: EntityCreate) -> dict[str, Any]:
+        created_at = datetime.now(UTC).isoformat()
+        try:
+            with self.connection() as conn:
+                conn.execute(
+                    "INSERT INTO entities(entity_id, name, entity_type, jurisdiction, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (item.entity_id, item.name, item.entity_type, item.jurisdiction, created_at),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateRecordError(item.entity_id) from exc
+        return self.get_entity(item.entity_id)  # type: ignore[return-value]
+
+    def get_entity(self, entity_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
+        return self._entity(row) if row else None
+
+    def list_entities(self, limit: int = 200) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM entities ORDER BY entity_id LIMIT ?", (limit,)
+            ).fetchall()
+        return [self._entity(row) for row in rows]
+
+    def count_entities(self) -> int:
+        with self.connection() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
+
+    def create_transaction(self, item: TransactionCreate) -> dict[str, Any]:
+        timestamp = item.occurred_at.astimezone(UTC).isoformat()
+        try:
+            with self.connection() as conn:
+                conn.execute(
+                    "INSERT INTO transactions(transaction_id, from_entity_id, to_entity_id, "
+                    "amount, currency, occurred_at, channel, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        item.transaction_id,
+                        item.from_entity_id,
+                        item.to_entity_id,
+                        format(item.amount, "f"),
+                        item.currency,
+                        timestamp,
+                        item.channel,
+                        item.status,
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateRecordError(item.transaction_id) from exc
+        return self.get_transaction(item.transaction_id)  # type: ignore[return-value]
+
+    def get_transaction(self, transaction_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM transactions WHERE transaction_id = ?", (transaction_id,)
+            ).fetchone()
+        return self._transaction(row) if row else None
+
+    def list_transactions(self, limit: int = 20_000) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM transactions ORDER BY occurred_at DESC, transaction_id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self._transaction(row) for row in rows]
+
+    def count_transactions(self) -> int:
+        with self.connection() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0])
+
+    def check(self) -> bool:
+        with self.connection() as conn:
+            result = conn.execute("PRAGMA quick_check").fetchone()[0]
+        return result == "ok"

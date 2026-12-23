@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from fastapi.testclient import TestClient
+
+from forge.api import create_app
+from forge.cli import seed_demo_data
+from forge.config import Settings
+from forge.schemas import EntityCreate
+from forge.storage import Storage
+
+
+def make_client(tmp_path, api_key: str | None = None) -> TestClient:
+    settings = Settings(database_path=str(tmp_path / "test.db"), api_key=api_key)
+    return TestClient(create_app(settings=settings, storage=Storage(settings.database_path)))
+
+
+def entity_payload(entity_id: str) -> dict[str, str]:
+    return {"entity_id": entity_id, "name": f"Entity {entity_id}", "entity_type": "account"}
+
+
+def transaction_payload(transaction_id: str, source: str, target: str) -> dict[str, object]:
+    return {
+        "transaction_id": transaction_id,
+        "from_entity_id": source,
+        "to_entity_id": target,
+        "amount": "150000.25",
+        "currency": "INR",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "channel": "test",
+    }
+
+
+def test_create_entities_and_transaction_then_analyze(tmp_path) -> None:
+    client = make_client(tmp_path)
+    assert client.get("/api/v1/health").json()["status"] == "ok"
+    assert client.post("/api/v1/entities", json=entity_payload("A-1")).status_code == 201
+    assert client.post("/api/v1/entities", json=entity_payload("B-1")).status_code == 201
+    assert client.post(
+        "/api/v1/transactions", json=transaction_payload("T-1", "A-1", "B-1")
+    ).status_code == 201
+
+    summary = client.get("/api/v1/analytics/summary").json()
+    assert summary["entities"] == 2
+    assert summary["transactions"] == 1
+    alerts = client.get("/api/v1/alerts").json()["items"]
+    assert any(item["signal"] == "HIGH_VALUE_TRANSACTION" for item in alerts)
+    investigation = client.get("/api/v1/investigations/A-1").json()
+    assert investigation["subject"]["entity_id"] == "A-1"
+    assert investigation["risk_score"] > 0
+
+
+def test_duplicate_entity_and_transaction_are_conflicts(tmp_path) -> None:
+    client = make_client(tmp_path)
+    client.post("/api/v1/entities", json=entity_payload("A-1"))
+    assert client.post("/api/v1/entities", json=entity_payload("A-1")).status_code == 409
+    client.post("/api/v1/entities", json=entity_payload("B-1"))
+    payload = transaction_payload("T-1", "A-1", "B-1")
+    assert client.post("/api/v1/transactions", json=payload).status_code == 201
+    assert client.post("/api/v1/transactions", json=payload).status_code == 409
+
+
+def test_missing_entity_is_not_accepted_for_transaction(tmp_path) -> None:
+    client = make_client(tmp_path)
+    response = client.post(
+        "/api/v1/transactions", json=transaction_payload("T-1", "MISSING", "OTHER")
+    )
+    assert response.status_code == 404
+
+
+def test_invalid_and_unbounded_inputs_are_rejected(tmp_path) -> None:
+    client = make_client(tmp_path)
+    bad = entity_payload("contains spaces")
+    assert client.post("/api/v1/entities", json=bad).status_code == 422
+    assert client.get("/api/v1/entities?limit=1001").status_code == 422
+    assert client.get("/api/v1/graph?edge_limit=5001").status_code == 422
+
+
+def test_api_key_protects_data_routes_but_health_remains_available(tmp_path) -> None:
+    client = make_client(tmp_path, api_key="test-secret-key")
+    assert client.get("/api/v1/health").status_code == 200
+    assert client.get("/api/v1/entities").status_code == 401
+    assert client.get("/api/v1/entities", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert client.get(
+        "/api/v1/entities", headers={"X-API-Key": "test-secret-key"}
+    ).status_code == 200
+
+
+def test_transaction_is_persisted_between_app_instances(tmp_path) -> None:
+    database = tmp_path / "persistent.db"
+    settings = Settings(database_path=str(database))
+    first = TestClient(create_app(settings=settings, storage=Storage(str(database))))
+    first.post("/api/v1/entities", json=entity_payload("A-1"))
+    first.post("/api/v1/entities", json=entity_payload("B-1"))
+    first.post("/api/v1/transactions", json=transaction_payload("T-1", "A-1", "B-1"))
+
+    second = TestClient(create_app(settings=settings))
+    assert second.get("/api/v1/analytics/summary").json()["transactions"] == 1
+
+
+def test_transaction_rejects_self_transfer_and_unknown_fields(tmp_path) -> None:
+    client = make_client(tmp_path)
+    client.post("/api/v1/entities", json=entity_payload("A-1"))
+    payload = transaction_payload("T-1", "A-1", "A-1")
+    assert client.post("/api/v1/transactions", json=payload).status_code == 422
+    bad_entity = {**entity_payload("B-1"), "unexpected": "value"}
+    assert client.post("/api/v1/entities", json=bad_entity).status_code == 422
+
+
+def test_storage_supports_shared_in_memory_databases() -> None:
+    storage = Storage(":memory:")
+    storage.create_entity(EntityCreate(entity_id="MEM-1", name="In memory"))
+    assert storage.get_entity("MEM-1")["name"] == "In memory"
+
+
+def test_demo_seed_is_fictional_and_idempotent() -> None:
+    storage = Storage(":memory:")
+    assert seed_demo_data(storage) == {"entities_created": 7, "transactions_created": 8}
+    assert seed_demo_data(storage) == {"entities_created": 0, "transactions_created": 0}
