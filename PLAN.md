@@ -1,0 +1,33 @@
+# FORGE delivery plan
+
+## Definition of done
+
+- [x] Establish project purpose and preserve the starting revision.
+- [x] Provide validated entities and transaction ingestion.
+- [x] Persist records in SQLite with referential integrity and indexes.
+- [x] Build a directed relationship graph from posted transactions.
+- [x] Emit explainable signals for high-value activity, transaction velocity, high-degree counterparties, and short directed cycles.
+- [x] Provide bounded graph, alert, summary, and entity-investigation API endpoints.
+- [x] Protect API data routes with an optional API key and default to localhost binding.
+- [x] Add tests for behavior, validation, conflicts, authorization, and persistence.
+- [x] Add Python packaging, CI, Docker, and Compose configuration.
+- [x] Document setup, API usage, thresholds, architecture, security limits, and troubleshooting.
+- [ ] Verify a fresh Git clone can install, build, test, and run using only this README (blocked by unavailable DNS resolution to github.com in this runtime).
+- [ ] Confirm hosted CI results after the final commits.
+- [ ] Create and push backup and release tags (tag/release creation is not exposed by the connected GitHub integration).
+
+## Milestones
+
+1. Foundation: package layout, configuration, SQLite repository, request schemas.
+2. Core intelligence: graph construction, transparent signal rules, graph and investigation endpoints.
+3. Quality gates: functional tests, lint configuration, CI workflow.
+4. Operations and documentation: Docker image, local-only Compose binding, environment example, README, changelog, progress record.
+5. Final verification: fresh clone, dependency installation, build, test, smoke run, and hosted CI review.
+
+## Design decisions
+
+- Use Python 3.11+ with FastAPI, NetworkX, and SQLite. SQLite keeps local setup simple and avoids requiring a database server.
+- Keep the service local-first. The default listener is 127.0.0.1; non-local binding through main.py requires FORGE_API_KEY.
+- Treat rule scores as deterministic triage aids, not probabilities, legal findings, or automated account decisions.
+- Keep the demo dataset fictional and opt-in. Never ingest customer records as part of setup.
+- Bound graph reads and analysis transaction windows to reduce accidental unbounded computation.

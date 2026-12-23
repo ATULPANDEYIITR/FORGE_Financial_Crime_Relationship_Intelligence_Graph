@@ -1,0 +1,25 @@
+services:
+  forge:
+    build: .
+    image: forge-financial-crime-graph:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FORGE_HOST: 0.0.0.0
+      FORGE_PORT: 8000
+      FORGE_DATABASE_PATH: /data/forge.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - forge-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  forge-data:

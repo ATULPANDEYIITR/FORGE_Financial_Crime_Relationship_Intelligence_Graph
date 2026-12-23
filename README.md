@@ -1,1 +1,235 @@
-# FORGE_Financial_Crime_Relationship_Intelligence_Graph
+# FORGE: Financial Crime Relationship Intelligence Graph
+
+FORGE is a local-first relationship-analysis service for exploring synthetic or properly governed financial entity and transaction data. It stores entities and posted transactions in SQLite, builds a directed NetworkX graph, and returns transparent rule-based signals that help an analyst decide what to review.
+
+> **Important:** FORGE is an investigative decision-support prototype. A graph relationship, score, or alert is not proof of financial crime, a probability of guilt, a sanctions match, or a substitute for legal, compliance, or human review. The default demonstration records are fictional. Do not load production customer or regulated data until your organization has approved the security, privacy, access-control, audit, retention, and deployment design.
+
+## Features
+
+- Entity records for people, organizations, accounts, devices, merchants, and unknown types.
+- Validated transaction ingestion with currency, timestamp, channel, and status fields.
+- SQLite persistence, foreign keys, unique identifiers, and query indexes.
+- A directed transaction graph and evidence links from relationships to transaction IDs.
+- Explainable rule signals for high-value transfers, transaction velocity, high-degree counterparties, and short circular flows.
+- Summary, alert, bounded graph, health, and entity-investigation API endpoints.
+- Optional API-key authentication, interactive OpenAPI documentation, and a synthetic sample-data command.
+- Automated tests, CI, Docker, and local-only Compose configuration.
+
+## Requirements
+
+- Python 3.11 or newer.
+- pip.
+- Docker Engine with the Compose plugin only for container deployment.
+
+## Local installation
+
+From the repository root:
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+~~~
+
+Put the generated value in FORGE_API_KEY inside .env. Do not commit .env. The application defaults to 127.0.0.1:8000.
+
+Start the service:
+
+~~~powershell
+python main.py
+~~~
+
+Open http://127.0.0.1:8000/docs for the interactive API reference. The OpenAPI document is at /openapi.json. When FORGE_API_KEY is set, use the Swagger Authorize control or send the value in the X-API-Key header for data routes. The health endpoint does not require the key.
+
+macOS/Linux activation and installation:
+
+~~~bash
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+cp .env.example .env
+python main.py
+~~~
+
+## Synthetic demo dataset
+
+With the virtual environment active and .env configured:
+
+~~~bash
+forge seed-demo
+~~~
+
+The command inserts fictional entities and transactions. It is idempotent: identifiers already present are not overwritten. The records intentionally exercise example graph signals and are not based on real people, accounts, or investigations.
+
+Check service health:
+
+~~~bash
+curl http://127.0.0.1:8000/api/v1/health
+~~~
+
+Example authenticated requests:
+
+~~~bash
+export FORGE_API_KEY="your-local-secret"
+curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/analytics/summary
+curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/alerts
+curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/graph
+curl -H "X-API-Key: $FORGE_API_KEY" http://127.0.0.1:8000/api/v1/investigations/ACC-01
+~~~
+
+PowerShell can use Invoke-RestMethod with -Headers @{ "X-API-Key" = $env:FORGE_API_KEY }.
+
+## API reference
+
+All data endpoints are under /api/v1.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | /health | Database and service health |
+| POST | /entities | Create an entity |
+| GET | /entities | List entities; limit 1-1000 |
+| GET | /entities/{entity_id} | Retrieve one entity |
+| POST | /transactions | Create a transaction between existing entities |
+| GET | /transactions | List transactions; limit 1-1000 |
+| GET | /analytics/summary | Counts and alert summary |
+| GET | /alerts | Explainable signals; min_score 0-100 |
+| GET | /graph | Graph nodes and directed edges; bounded node/edge limits |
+| GET | /investigations/{entity_id} | One- or two-hop relationship investigation |
+
+Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced entities return 404, and invalid input returns 422. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected.
+
+### Entity example
+
+~~~json
+{
+  "entity_id": "ACC-1001",
+  "name": "Example Account",
+  "entity_type": "account",
+  "jurisdiction": "IN"
+}
+~~~
+
+### Transaction example
+
+~~~json
+{
+  "transaction_id": "TX-1001",
+  "from_entity_id": "ACC-1001",
+  "to_entity_id": "ACC-1002",
+  "amount": "12500.00",
+  "currency": "INR",
+  "occurred_at": "2026-12-23T10:00:00Z",
+  "channel": "bank-transfer",
+  "status": "posted"
+}
+~~~
+
+## Signal rules
+
+| Signal | Default rule | Points |
+|---|---|---:|
+| HIGH_VALUE_TRANSACTION | Posted transfer meets the configured nominal amount threshold | 25 |
+| HIGH_TRANSACTION_VELOCITY | Entity is involved in at least 5 posted transfers within the configured rolling window | 20 |
+| SHARED_COUNTERPARTY_HUB | Entity has at least 4 distinct direct counterparties | 15 |
+| SHORT_CIRCULAR_FLOW | Directed cycle of two to four entities exists in posted transfers | 30 |
+
+Points are additive per entity and capped at 100. They are deterministic rule points, not calibrated probabilities. High-value thresholds apply to the numeric amount in the transaction's stated currency. FORGE does not convert currencies or compare exchange-rate-adjusted values. Configure thresholds for the dataset before interpreting results. Pending and reversed transactions are excluded from graph signals.
+
+## Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| FORGE_HOST | 127.0.0.1 | Bind address; non-local binding through main.py requires an API key |
+| FORGE_PORT | 8000 | HTTP port, 1-65535 |
+| FORGE_API_KEY | unset | Required in X-API-Key for data routes when configured |
+| FORGE_DATABASE_PATH | data/forge.db | SQLite database file |
+| FORGE_HIGH_VALUE_THRESHOLD | 100000 | Nominal amount threshold |
+| FORGE_VELOCITY_COUNT | 5 | Minimum involved transactions for velocity signal |
+| FORGE_VELOCITY_WINDOW_SECONDS | 3600 | Velocity rolling window |
+| FORGE_HIGH_DEGREE_THRESHOLD | 4 | Minimum distinct counterparties |
+| FORGE_MAX_ANALYSIS_TRANSACTIONS | 20000 | Maximum recent transactions in one analysis request |
+| FORGE_MAX_GRAPH_NODES | 1000 | Maximum entities loaded into an analysis snapshot |
+| FORGE_MAX_GRAPH_EDGES | 5000 | Maximum graph response edges |
+| FORGE_LOG_LEVEL | info | Uvicorn log level |
+
+Numeric settings are validated at startup. Unsafe graph/transaction limits above the built-in caps are rejected.
+
+## Architecture
+
+~~~text
+Client / Analyst
+      |
+      v
+FastAPI routes + optional X-API-Key guard
+      |
+      +---- Pydantic request validation
+      |
+      v
+SQLite repository (foreign keys, unique IDs, indexes)
+      |
+      v
+Bounded analysis snapshot
+      |
+      v
+NetworkX directed graph
+      |
+      +---- Transparent rule signals
+      +---- Entity risk-point aggregation
+      +---- Investigation neighbourhoods
+      |
+      v
+JSON API responses + OpenAPI documentation
+~~~
+
+The package is divided into configuration, request schemas, persistence, graph analysis, HTTP routes, and command-line utilities. SQLite avoids a mandatory external database service. Analysis uses a bounded recent transaction window and the graph endpoint enforces explicit node and edge limits.
+
+## Tests and CI
+
+Run locally:
+
+~~~bash
+python -m pytest -q
+ruff check .
+python -m compileall -q src tests main.py
+~~~
+
+GitHub Actions runs lint and tests on Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
+
+## Docker deployment
+
+Set FORGE_API_KEY to a unique high-entropy value in .env first. Do not use the example placeholder.
+
+~~~bash
+docker compose up --build -d
+docker compose ps
+docker compose logs -f forge
+~~~
+
+Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically.
+
+Do not expose the port publicly without a reviewed TLS-terminating reverse proxy, strong secrets management, access controls, audit logging, encryption, backup/restore procedures, and operational monitoring.
+
+## Security and responsible use
+
+- Bind to localhost by default. main.py refuses non-local binding if FORGE_API_KEY is missing.
+- Keep .env and database files out of version control. Rotate the API key if exposed.
+- The API key is a shared-secret gate, not a user identity system, role model, or enterprise authentication solution.
+- SQLite does not encrypt data at rest. Protect the filesystem and backups.
+- Do not ingest customer or case data until privacy review, lawful basis, data minimization, retention, encryption, access controls, auditability, and incident response are addressed.
+- The rules are intentionally transparent and incomplete. No alert should trigger an adverse customer decision without independent review and corroborating evidence.
+- This code is not a regulatory compliance certification, production AML platform, or substitute for institution-specific model validation.
+
+## Troubleshooting
+
+- Startup refuses a non-local bind: set a non-empty FORGE_API_KEY first.
+- HTTP 401: include the configured secret in the X-API-Key header.
+- HTTP 409: entity and transaction identifiers are unique; use a new identifier.
+- HTTP 404 for a transfer: create both entities before posting the transaction.
+- HTTP 422: check the schema, uppercase three-letter currency, positive amount, timestamp, and identifier format.
+- Database locked or unavailable: stop duplicate local processes, verify data-directory write permissions, and check disk space. SQLite uses a 10-second busy timeout.
+- No alerts: confirm transactions have status posted and tune rule thresholds. No alerts is not proof of low risk.
+
+## License
+
+No license has been added or changed. All rights remain with the repository owner unless a license is added separately.
