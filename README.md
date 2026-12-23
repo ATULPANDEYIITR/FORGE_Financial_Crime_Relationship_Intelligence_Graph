@@ -224,7 +224,7 @@ ruff check .
 python -m compileall -q src tests main.py
 ~~~
 
-GitHub Actions runs lint and tests on Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
+GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
 
 ## Docker deployment
 
