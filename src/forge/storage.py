@@ -355,9 +355,17 @@ class Storage:
         return required_tables.issubset(tables) and required_triggers.issubset(triggers)
 
     @staticmethod
+    def _has_valid_foreign_keys(conn: sqlite3.Connection) -> bool:
+        return conn.execute("PRAGMA foreign_key_check").fetchone() is None
+
+    @staticmethod
     def _is_valid_database(conn: sqlite3.Connection) -> bool:
         integrity = conn.execute("PRAGMA integrity_check").fetchall()
-        return integrity == [("ok",)] and Storage._has_required_schema(conn)
+        return (
+            integrity == [("ok",)]
+            and Storage._has_required_schema(conn)
+            and Storage._has_valid_foreign_keys(conn)
+        )
 
     @staticmethod
     def _copy_database(
@@ -398,4 +406,8 @@ class Storage:
     def check(self) -> bool:
         with self.connection() as conn:
             integrity = conn.execute("PRAGMA quick_check").fetchone()[0]
-            return integrity == "ok" and self._has_required_schema(conn)
+            return (
+                integrity == "ok"
+                and self._has_required_schema(conn)
+                and self._has_valid_foreign_keys(conn)
+            )

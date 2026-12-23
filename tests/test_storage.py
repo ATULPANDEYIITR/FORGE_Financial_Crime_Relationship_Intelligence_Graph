@@ -184,3 +184,29 @@ def test_storage_health_check_requires_supported_schema_and_audit_guards(tmp_pat
         conn.execute("DROP TRIGGER trg_audit_events_no_delete")
 
     assert storage.check() is False
+
+
+
+def test_health_and_backup_verification_reject_foreign_key_violations(tmp_path) -> None:
+    database_path = tmp_path / "broken-relations.db"
+    storage = Storage(str(database_path))
+
+    with sqlite3.connect(database_path) as conn:
+        conn.execute(
+            "INSERT INTO transactions(transaction_id, from_entity_id, to_entity_id, "
+            "amount, currency, occurred_at, channel, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "ORPHAN-TX",
+                "MISSING-SOURCE",
+                "MISSING-DESTINATION",
+                "12.00",
+                "INR",
+                "2026-01-01T00:00:00+00:00",
+                "test",
+                "posted",
+            ),
+        )
+
+    assert storage.check() is False
+    assert Storage.verify_database_file(database_path) is False
