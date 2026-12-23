@@ -103,6 +103,12 @@ class Storage:
             BEGIN
                 SELECT RAISE(ABORT, 'audit events are append-only');
             END;
+            CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_replace
+            BEFORE INSERT ON audit_events
+            WHEN EXISTS (SELECT 1 FROM audit_events WHERE event_id = NEW.event_id)
+            BEGIN
+                SELECT RAISE(ABORT, 'audit events are append-only');
+            END;
             CREATE INDEX IF NOT EXISTS idx_transactions_from_time
                 ON transactions(from_entity_id, occurred_at);
             CREATE INDEX IF NOT EXISTS idx_transactions_to_time
@@ -351,7 +357,11 @@ class Storage:
             ).fetchall()
         }
         required_tables = {"entities", "transactions", "audit_events"}
-        required_triggers = {"trg_audit_events_no_update", "trg_audit_events_no_delete"}
+        required_triggers = {
+            "trg_audit_events_no_update",
+            "trg_audit_events_no_delete",
+            "trg_audit_events_no_replace",
+        }
         return required_tables.issubset(tables) and required_triggers.issubset(triggers)
 
     @staticmethod
