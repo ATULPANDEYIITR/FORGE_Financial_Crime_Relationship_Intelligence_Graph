@@ -224,7 +224,7 @@ ruff check .
 python -m compileall -q src tests main.py
 ~~~
 
-GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main. The test suite includes end-to-end backup, backup verification, restore, schema migration, audit, and database integrity coverage. A separate Docker Compose job validates the deployment file, builds the image, starts the restricted container, checks health, and verifies authenticated and unauthenticated API behavior.
+GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main. The test suite includes end-to-end backup, backup verification, restore, schema migration, audit, and database integrity coverage. A separate Docker Compose job validates the deployment file, builds the image, starts the restricted container, inspects the effective runtime security settings, checks health, and verifies authenticated and unauthenticated API behavior.
 
 ## Docker deployment
 
@@ -236,7 +236,7 @@ docker compose ps
 docker compose logs -f forge
 ~~~
 
-Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
+Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Hosted CI inspects the running container and verifies the effective non-root user/UID, read-only root filesystem, all-capabilities-dropped setting, no-new-privileges option, and loopback-only host binding. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
 
 Do not expose the port publicly without a reviewed TLS-terminating reverse proxy, strong secrets management, access controls, audit logging, encryption, backup/restore procedures, and operational monitoring.
 

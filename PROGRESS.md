@@ -2,7 +2,7 @@
 
 ## Current state
 
-Latest hardening pass is complete. Schema version 1 is applied transactionally, unsupported future versions are rejected, and readiness/backup verification checks SQLite integrity, required schema, all three audit guards, and foreign-key consistency. Audit writes and reads are transactionally correlated; event replacement is blocked; paginated responses distinguish total events from page size. Only primary-key/unique conflicts are reported as duplicates; other SQLite integrity failures propagate and roll back the original record plus its audit event. POSIX backup and restore files are published with mode 0600. The CI matrix runs on Ubuntu and Windows with Python 3.11, 3.12, and 3.13, followed by a Docker Compose build and runtime smoke test. Latest code commit `ebece7fa6540387c1ae145324e31d31c03bb0ee0` passed hosted CI run #30 with 39 tests on Linux, 38 tests plus one platform-specific skip on Windows, and a successful Docker Compose smoke test.
+Latest hardening pass is complete. Schema version 1 is applied transactionally, unsupported future versions are rejected, and readiness/backup verification checks SQLite integrity, required schema, all three audit guards, and foreign-key consistency. Audit writes and reads are transactionally correlated; event replacement is blocked; paginated responses distinguish total events from page size. Only primary-key/unique conflicts are reported as duplicates; other SQLite integrity failures propagate and roll back the original record plus its audit event. POSIX backup and restore files are published with mode 0600. The CI matrix runs on Ubuntu and Windows with Python 3.11, 3.12, and 3.13. Docker Compose CI checks the effective non-root identity, read-only root filesystem, dropped capabilities, no-new-privileges, loopback binding, health, and API-key behavior. Workflow commit `fa43f60958cc355c8ff14d0bdd48bf947b3b3f36` passed hosted CI run #32: Linux jobs passed 39 tests, Windows jobs passed 38 tests with one POSIX-only test skipped, and the hardened Docker Compose smoke test passed.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -33,6 +33,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added a replacement-blocking audit trigger and made schema checks require all three append-only triggers.
 - Added foreign-key checks to database readiness and backup verification; orphaned transactions now make both checks fail.
 - Added Docker Compose configuration validation, image build, restricted-container startup, health-check verification, authenticated summary access, and unauthenticated-route rejection to hosted CI.
+- Extended the Docker smoke test to inspect effective container settings: configured `forge` user and non-root UID, read-only root filesystem, all capabilities dropped, no-new-privileges, and host port bound to `127.0.0.1`.
 - Added SQLite schema versioning with transactional DDL and a version-0 migration that preserves existing entity and transaction records; future schema versions are rejected.
 - Extended readiness checks to validate SQLite quick integrity, the supported schema version, required tables, and audit-protection triggers.
 - Made paginated audit reads return total event count and page result count from the same read transaction.
@@ -64,6 +65,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Audit replacement protection: GitHub Actions run #26 (`51235471859`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 36 tests per job.
 - Integrity-error classification and atomic rollback: GitHub Actions run #29 (`51236433749`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 38 tests per job; Docker Compose smoke test passed.
 - Backup/restore file permissions: GitHub Actions run #30 (`51236774786`) passed on all six Ubuntu/Windows and Python combinations; Ubuntu jobs passed 39 tests, Windows jobs passed 38 with one POSIX-only permission test skipped. Docker Compose smoke test passed.
+- Effective Docker runtime security checks: GitHub Actions run #32 (`51237299006`) passed all six Ubuntu/Windows and Python combinations. Linux jobs passed 39 tests, Windows jobs passed 38 with one POSIX-only test skipped; the hardened Docker Compose smoke test passed.
 - Docker Compose build and runtime: GitHub Actions run #27 (`51235722991`) passed all six Python/OS jobs with 36 tests each and the Docker Compose smoke test.
 - Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.

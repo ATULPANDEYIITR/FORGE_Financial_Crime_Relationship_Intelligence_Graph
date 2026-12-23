@@ -29,6 +29,7 @@
 - [x] Return snapshot-consistent total counts for paginated audit-event responses.
 - [x] Run the CI matrix on Ubuntu and Windows for Python 3.11, 3.12, and 3.13.
 - [x] Build and smoke-test the Docker Compose service in hosted CI, including health and API-key behavior.
+- [x] Inspect effective Docker runtime user, root filesystem, capabilities, security options, and loopback-only host binding in CI.
 - [x] Cover backup, verification, and restore CLI commands end to end.
 - [x] Protect API data routes with an optional API key and default to localhost binding.
 - [x] Map only actual unique-key violations to duplicate conflicts and preserve rollback behavior for other integrity failures.
@@ -50,6 +51,7 @@
 - [x] Confirm hosted CI for replacement-resistant audit guards: run #26 passed Ruff and all 36 tests across all six combinations.
 - [x] Confirm hosted CI for integrity-error classification and rollback: run #29 passed Ruff and all 38 tests across the six Ubuntu/Windows combinations; Docker smoke passed.
 - [x] Confirm hosted CI for backup-file permissions: run #30 passed Ruff and 39 Linux tests plus 38 Windows tests with one POSIX-only skip; Docker smoke passed.
+- [x] Confirm hosted CI for Docker runtime security assertions: run #32 passed all six matrix jobs and the hardened Docker Compose smoke test.
 - [x] Confirm hosted CI for Docker Compose build and restricted-container smoke test: run #27 passed all six Python/OS jobs and the container job.
 - [ ] Create and push backup and release tags (tag/release creation is not exposed by the connected GitHub integration).
 

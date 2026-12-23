@@ -16,6 +16,7 @@
 - Return a snapshot-consistent total audit-event count alongside each paginated audit page.
 - Run CI across Ubuntu and Windows with Python 3.11, 3.12, and 3.13; add end-to-end backup/verify/restore CLI coverage.
 - Build and smoke-test the Docker Compose service in hosted CI, including health, API-key authorization, and restricted container settings.
+- Inspect effective Docker runtime state in CI to verify the non-root UID, read-only root filesystem, dropped capabilities, no-new-privileges, and loopback-only host binding.
 - Add verified SQLite online backups, integrity/schema checks, and non-overwriting restore to a new path.
 - Read analysis records, subject entities, and source counts from one consistent SQLite snapshot.
 - Add stable offset pagination for entity and transaction list routes.
