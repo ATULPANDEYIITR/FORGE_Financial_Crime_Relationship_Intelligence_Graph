@@ -70,7 +70,7 @@ class TransactionCreate(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def distinct_parties(self) -> "TransactionCreate":
+    def distinct_parties(self) -> TransactionCreate:
         if self.from_entity_id == self.to_entity_id:
             raise ValueError("from_entity_id and to_entity_id must be different")
         return self

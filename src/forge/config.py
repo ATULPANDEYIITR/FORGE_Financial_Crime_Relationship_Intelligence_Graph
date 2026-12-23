@@ -39,7 +39,7 @@ class Settings:
             raise ValueError("FORGE_LOG_LEVEL must be critical, error, warning, info, debug, or trace")
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         """Load local .env values without overriding the process environment."""
         load_dotenv(dotenv_path=Path.cwd() / ".env", override=False)
         try:
