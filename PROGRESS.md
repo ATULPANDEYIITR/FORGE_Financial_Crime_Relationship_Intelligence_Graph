@@ -2,6 +2,8 @@
 
 ## Current state
 
+The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
+
 The original repository was a starter: a placeholder main.py, a README title only, an empty dependency list, and one test containing only assert True.
 
 ## Completed
@@ -13,22 +15,24 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added bounded graph and transaction analysis, graph evidence references, summary/alert/health endpoints, and one- or two-hop entity investigations.
 - Added optional X-API-Key protection, an OpenAPI security scheme, and a localhost-by-default startup guard.
 - Added a repeatable fictional demo dataset and idempotent forge seed-demo command.
+- Added automatic local .env loading and a regression test confirming process environment variables take precedence.
 - Added automated tests, package metadata, dependency manifests, CI workflow, Dockerfile, Compose configuration, .env.example, README, PLAN, and CHANGELOG.
-- Published directly to main using two fast-forward Git-data commits. No force push, history rewrite, visibility change, or license change was made.
+- Published directly to main using fast-forward Git-data commits. No force push, history rewrite, visibility change, or license change was made.
 - Verified main points to the published delivery commit and backup-before-agent still points to the original commit. The published repository tree contains the application, tests, CI, container files, and documentation.
 
 ## Validation results
 
 - Baseline starter: python -m pytest -q -> 1 passed (assertion-only test).
-- Completed implementation: python -m pytest -q -> 13 passed.
+- Completed implementation: python -m pytest -q -> 14 passed.
 - python -m compileall -q src tests main.py -> passed.
-- python -m pip install --no-build-isolation -e . -> editable package build and install passed.
+- python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.
 - Live Uvicorn smoke test -> health endpoint returned ok, authenticated summary returned successfully, and unauthenticated data route returned HTTP 401.
 - GitHub repository tree and key files were read back after publication. No real API key or production credential was committed.
 
 ## External verification blockers
 
+- The .env regression test and full 14-test suite passed locally after the configuration fix.
 - Local Git clone and Git push are unavailable from this execution environment because DNS resolution for github.com fails. Repository commits and branch updates were made using the connected GitHub Git-data API instead.
 - No GitHub Actions run or commit status was returned for the delivery commit. The workflow file is present, but hosted CI is not reported as passing.
 - Ruff is declared in development dependencies and CI, but the local runtime does not have Ruff installed; the lint command could not run locally.

@@ -118,3 +118,15 @@ def test_demo_seed_is_fictional_and_idempotent() -> None:
     storage = Storage(":memory:")
     assert seed_demo_data(storage) == {"entities_created": 7, "transactions_created": 8}
     assert seed_demo_data(storage) == {"entities_created": 0, "transactions_created": 0}
+
+
+def test_settings_load_dotenv_without_overriding_process_environment(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("FORGE_API_KEY", raising=False)
+    monkeypatch.setenv("FORGE_PORT", "8123")
+    (tmp_path / ".env").write_text("FORGE_API_KEY=dotenv-test-key\nFORGE_PORT=9000\n")
+
+    settings = Settings.from_env()
+
+    assert settings.api_key == "dotenv-test-key"
+    assert settings.port == 8123

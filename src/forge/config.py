@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:
@@ -25,7 +27,8 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        """Create settings from environment variables, rejecting invalid limits."""
+        """Load local .env values without overriding the process environment."""
+        load_dotenv(dotenv_path=Path.cwd() / ".env", override=False)
         try:
             threshold = Decimal(os.getenv("FORGE_HIGH_VALUE_THRESHOLD", "100000"))
             velocity_count = int(os.getenv("FORGE_VELOCITY_COUNT", "5"))
