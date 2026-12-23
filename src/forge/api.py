@@ -56,6 +56,13 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         transactions = repository.list_transactions(limit=config.max_analysis_transactions)
         return analyzer.analyze(entities, transactions)
 
+    def analysis_is_truncated(snapshot: dict[str, Any]) -> bool:
+        return (
+            snapshot["graph_truncated"]
+            or repository.count_entities() > config.max_graph_nodes
+            or repository.count_transactions() > config.max_analysis_transactions
+        )
+
     @app.get("/api/v1/health", tags=["operations"])
     def health() -> JSONResponse:
         try:
@@ -140,11 +147,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
             "graph_transactions": snapshot["graph_transaction_count"],
             "graph_truncated": snapshot["graph_truncated"],
             "alerts": len(snapshot["alerts"]),
-            "analysis_truncated": (
-                total_entities > config.max_graph_nodes
-                or total_transactions > config.max_analysis_transactions
-                or snapshot["graph_truncated"]
-            ),
+            "analysis_truncated": analysis_is_truncated(snapshot),
             "signal_notice": "Signals are leads for human review, not proof of wrongdoing.",
         }
 
@@ -155,7 +158,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         return {
             "count": len(alerts),
             "analysis_window_transactions": snapshot["analyzed_transaction_count"],
-            "analysis_truncated": snapshot["graph_truncated"],
+            "analysis_truncated": analysis_is_truncated(snapshot),
             "items": alerts,
         }
 
@@ -199,9 +202,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
             "truncated": (
                 graph.number_of_nodes() > effective_node_limit
                 or graph.number_of_edges() > effective_edge_limit
-                or snapshot["graph_truncated"]
-                or repository.count_entities() > config.max_graph_nodes
-                or repository.count_transactions() > config.max_analysis_transactions
+                or analysis_is_truncated(snapshot)
             ),
         }
 
@@ -233,11 +234,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
             "alerts": alerts,
             "risk_score": snapshot["risk_scores"].get(entity_id, 0),
             "hops": hops,
-            "analysis_truncated": (
-                len(all_entities) < repository.count_entities()
-                or repository.count_transactions() > config.max_analysis_transactions
-                or snapshot["graph_truncated"]
-            ),
+            "analysis_truncated": analysis_is_truncated(snapshot),
             "notice": "Risk scores are rule-based triage aids and are not probability estimates.",
         }
 
