@@ -120,3 +120,55 @@ def test_backup_verification_requires_audit_protection_triggers(tmp_path) -> Non
         conn.execute("DROP TRIGGER trg_audit_events_no_update")
 
     assert Storage.verify_database_file(database_path) is False
+
+
+
+def test_schema_version_migrates_legacy_database_and_preserves_records(tmp_path) -> None:
+    database_path = tmp_path / "legacy.db"
+    with sqlite3.connect(database_path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE entities (
+                entity_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                jurisdiction TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE transactions (
+                transaction_id TEXT PRIMARY KEY,
+                from_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                to_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                amount TEXT NOT NULL,
+                currency TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                status TEXT NOT NULL
+            );
+            INSERT INTO entities VALUES (
+                'LEGACY-1', 'Legacy Entity', 'account', 'IN', '2026-01-01T00:00:00+00:00'
+            );
+            """
+        )
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+
+    storage = Storage(str(database_path))
+
+    with storage.connection() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == Storage.SCHEMA_VERSION
+        audit_table = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='audit_events'"
+        ).fetchone()
+        assert audit_table is not None
+    assert storage.get_entity("LEGACY-1")["name"] == "Legacy Entity"
+    assert Storage.verify_database_file(database_path) is True
+
+
+def test_database_with_newer_schema_version_is_rejected(tmp_path) -> None:
+    database_path = tmp_path / "future.db"
+    Storage(str(database_path))
+    with sqlite3.connect(database_path) as conn:
+        conn.execute("PRAGMA user_version = 99")
+
+    with pytest.raises(RuntimeError, match="newer than the supported version"):
+        Storage(str(database_path))

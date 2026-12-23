@@ -51,58 +51,73 @@ class Storage:
         finally:
             connection.close()
 
+    SCHEMA_VERSION = 1
+
     def initialize(self) -> None:
         with self.connection() as conn:
+            current_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            if current_version > self.SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Database schema version {current_version} is newer than "
+                    f"the supported version {self.SCHEMA_VERSION}"
+                )
             conn.execute("PRAGMA journal_mode = WAL")
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS entities (
-                    entity_id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    entity_type TEXT NOT NULL,
-                    jurisdiction TEXT,
-                    created_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS transactions (
-                    transaction_id TEXT PRIMARY KEY,
-                    from_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
-                    to_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
-                    amount TEXT NOT NULL,
-                    currency TEXT NOT NULL,
-                    occurred_at TEXT NOT NULL,
-                    channel TEXT NOT NULL,
-                    status TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS audit_events (
-                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    occurred_at TEXT NOT NULL,
-                    request_id TEXT NOT NULL,
-                    action TEXT NOT NULL CHECK (
-                        action IN ('ENTITY_CREATED', 'TRANSACTION_CREATED', 'INVESTIGATION_VIEWED')
-                    ),
-                    object_type TEXT NOT NULL CHECK (object_type IN ('entity', 'transaction')),
-                    object_id TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_audit_events_time
-                    ON audit_events(occurred_at DESC, event_id DESC);
-                CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_update
-                BEFORE UPDATE ON audit_events
-                BEGIN
-                    SELECT RAISE(ABORT, 'audit events are append-only');
-                END;
-                CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_delete
-                BEFORE DELETE ON audit_events
-                BEGIN
-                    SELECT RAISE(ABORT, 'audit events are append-only');
-                END;
-                CREATE INDEX IF NOT EXISTS idx_transactions_from_time
-                    ON transactions(from_entity_id, occurred_at);
-                CREATE INDEX IF NOT EXISTS idx_transactions_to_time
-                    ON transactions(to_entity_id, occurred_at);
-                CREATE INDEX IF NOT EXISTS idx_transactions_time
-                    ON transactions(occurred_at);
-                """
-            )
+            schema_script = f"""
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS entities (
+                entity_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                jurisdiction TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS transactions (
+                transaction_id TEXT PRIMARY KEY,
+                from_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                to_entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                amount TEXT NOT NULL,
+                currency TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                status TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS audit_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                occurred_at TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                action TEXT NOT NULL CHECK (
+                    action IN ('ENTITY_CREATED', 'TRANSACTION_CREATED', 'INVESTIGATION_VIEWED')
+                ),
+                object_type TEXT NOT NULL CHECK (object_type IN ('entity', 'transaction')),
+                object_id TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_audit_events_time
+                ON audit_events(occurred_at DESC, event_id DESC);
+            CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_update
+            BEFORE UPDATE ON audit_events
+            BEGIN
+                SELECT RAISE(ABORT, 'audit events are append-only');
+            END;
+            CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_delete
+            BEFORE DELETE ON audit_events
+            BEGIN
+                SELECT RAISE(ABORT, 'audit events are append-only');
+            END;
+            CREATE INDEX IF NOT EXISTS idx_transactions_from_time
+                ON transactions(from_entity_id, occurred_at);
+            CREATE INDEX IF NOT EXISTS idx_transactions_to_time
+                ON transactions(to_entity_id, occurred_at);
+            CREATE INDEX IF NOT EXISTS idx_transactions_time
+                ON transactions(occurred_at);
+            PRAGMA user_version = {self.SCHEMA_VERSION};
+            COMMIT;
+            """
+            try:
+                conn.executescript(schema_script)
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
 
     @staticmethod
     def _entity(row: sqlite3.Row) -> dict[str, Any]:
@@ -315,6 +330,9 @@ class Storage:
     def _is_valid_database(conn: sqlite3.Connection) -> bool:
         integrity = conn.execute("PRAGMA integrity_check").fetchall()
         if integrity != [("ok",)]:
+            return False
+        schema_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if schema_version != Storage.SCHEMA_VERSION:
             return False
         tables = {
             row[0]
