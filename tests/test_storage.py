@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import sqlite3
+import stat
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -58,6 +60,8 @@ def test_backup_verify_and_restore_preserve_database_records(tmp_path) -> None:
     backup = storage.backup_to(backup_path)
 
     assert backup == backup_path.resolve()
+    if os.name == "posix":
+        assert stat.S_IMODE(backup.stat().st_mode) == 0o600
     assert Storage.verify_database_file(backup) is True
     restored = Storage.restore_from(backup, restored_path)
     assert restored == restored_path.resolve()
@@ -287,3 +291,14 @@ def test_transaction_creation_preserves_audit_integrity_errors_and_rolls_back(
 
     assert storage.get_transaction("ROLLBACK-TX") is None
     assert len(storage.list_audit_events()) == original_audit_count
+
+
+
+def test_restored_database_uses_restrictive_permissions_on_posix(tmp_path) -> None:
+    if os.name != "posix":
+        pytest.skip("POSIX file mode assertions are not applicable on Windows")
+    source = Storage(str(tmp_path / "source-permissions.db"))
+    backup = source.backup_to(tmp_path / "source-permissions-backup.db")
+    restored = Storage.restore_from(backup, tmp_path / "restored-permissions.db")
+
+    assert stat.S_IMODE(restored.stat().st_mode) == 0o600

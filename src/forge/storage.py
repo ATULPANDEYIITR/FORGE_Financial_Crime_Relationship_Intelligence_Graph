@@ -419,6 +419,11 @@ class Storage:
             target_connection = None
             source.close()
 
+            # Backups contain sensitive financial records. On POSIX, remove group and
+            # other access before publishing the completed file.
+            if os.name == "posix":
+                os.chmod(temporary, 0o600)
+
             # A same-directory hard link publishes the completed file atomically and
             # fails rather than overwriting a destination created by another process.
             os.link(temporary, target)
