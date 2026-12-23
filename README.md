@@ -63,6 +63,29 @@ forge seed-demo
 
 The command inserts fictional entities and transactions. It is idempotent: identifiers already present are not overwritten. The records intentionally exercise example graph signals and are not based on real people, accounts, or investigations.
 
+## Database backup and restore
+
+Create a consistent SQLite backup using the SQLite online backup API. The default destination is a timestamped file under backups/:
+
+~~~bash
+forge backup
+forge backup --destination backups/forge-manual.sqlite3
+~~~
+
+Verify a backup before relying on it:
+
+~~~bash
+forge verify-backup backups/forge-manual.sqlite3
+~~~
+
+Restore only to a new destination. FORGE refuses to overwrite an existing file and checks SQLite integrity plus the required FORGE tables before and after copying:
+
+~~~bash
+forge restore backups/forge-manual.sqlite3 --destination data/forge-restored.db
+~~~
+
+For a controlled recovery, stop the running FORGE process, restore to a new path, validate the restored database, and then start FORGE with FORGE_DATABASE_PATH set to that path. The restore command never replaces the active database automatically. Backups contain the full database and are not encrypted by FORGE; store them in access-controlled, encrypted storage and apply your retention policy.
+
 Check service health:
 
 ~~~bash
@@ -217,6 +240,7 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 - Keep .env and database files out of version control. Rotate the API key if exposed.
 - The API key is a shared-secret gate, not a user identity system, role model, or enterprise authentication solution.
 - SQLite does not encrypt data at rest. Protect the filesystem and backups.
+- Backup files contain entity and transaction records. FORGE does not encrypt backup files; protect them with encrypted storage, restrictive access permissions, and retention controls.
 - Do not ingest customer or case data until privacy review, lawful basis, data minimization, retention, encryption, access controls, auditability, and incident response are addressed.
 - The rules are intentionally transparent and incomplete. No alert should trigger an adverse customer decision without independent review and corroborating evidence.
 - This code is not a regulatory compliance certification, production AML platform, or substitute for institution-specific model validation.
