@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import uuid
 from collections.abc import Iterator
@@ -213,6 +214,80 @@ class Storage:
             "transactions_truncated": transaction_count > transaction_limit,
             "subject": self._entity(subject_row) if subject_row else None,
         }
+
+    def backup_to(self, destination: str | Path) -> Path:
+        """Create a consistent, verified SQLite backup without overwriting a file."""
+        return self._copy_database(self.database_path, self._uri, destination)
+
+    @staticmethod
+    def verify_database_file(database_path: str | Path) -> bool:
+        """Return whether a database file passes integrity and required-schema checks."""
+        path = Path(database_path).expanduser()
+        if not path.is_file():
+            return False
+        try:
+            uri = path.resolve().as_uri() + "?mode=ro"
+            with sqlite3.connect(uri, timeout=10, uri=True) as conn:
+                return Storage._is_valid_database(conn)
+        except sqlite3.Error:
+            return False
+
+    @staticmethod
+    def restore_from(backup_path: str | Path, destination: str | Path) -> Path:
+        """Restore a verified backup to a new database path without replacing a file."""
+        source = Path(backup_path).expanduser()
+        if not Storage.verify_database_file(source):
+            raise ValueError("Backup is missing, corrupt, or does not contain the FORGE schema")
+        return Storage._copy_database(source.resolve().as_uri() + "?mode=ro", True, destination)
+
+    @staticmethod
+    def _is_valid_database(conn: sqlite3.Connection) -> bool:
+        integrity = conn.execute("PRAGMA integrity_check").fetchall()
+        if integrity != [("ok",)]:
+            return False
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        return {"entities", "transactions"}.issubset(tables)
+
+    @staticmethod
+    def _copy_database(
+        source_database: str,
+        source_uri: bool,
+        destination: str | Path,
+    ) -> Path:
+        target = Path(destination).expanduser()
+        if target.exists():
+            raise FileExistsError(f"Destination already exists: {target}")
+        if not source_uri and Path(source_database).expanduser().resolve() == target.resolve():
+            raise ValueError("Source and destination database paths must be different")
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+        source = sqlite3.connect(source_database, timeout=10, uri=source_uri)
+        target_connection: sqlite3.Connection | None = None
+        try:
+            target_connection = sqlite3.connect(temporary, timeout=10)
+            source.backup(target_connection)
+            target_connection.commit()
+            if not Storage._is_valid_database(target_connection):
+                raise sqlite3.DatabaseError("Database copy failed integrity or schema checks")
+            target_connection.close()
+            target_connection = None
+            source.close()
+
+            # A same-directory hard link publishes the completed file atomically and
+            # fails rather than overwriting a destination created by another process.
+            os.link(temporary, target)
+            return target.resolve()
+        finally:
+            if target_connection is not None:
+                target_connection.close()
+            source.close()
+            temporary.unlink(missing_ok=True)
 
     def check(self) -> bool:
         with self.connection() as conn:

@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import pytest
+
 from forge.schemas import EntityCreate, TransactionCreate
 from forge.storage import Storage
 
@@ -40,3 +42,44 @@ def test_analysis_snapshot_returns_bounded_records_and_consistent_counts() -> No
     assert snapshot["entities_truncated"] is True
     assert snapshot["transactions_truncated"] is True
     assert snapshot["subject"]["entity_id"] == "C-1"
+
+
+
+def test_backup_verify_and_restore_preserve_database_records(tmp_path) -> None:
+    source_path = tmp_path / "source.db"
+    backup_path = tmp_path / "backups" / "source-backup.sqlite3"
+    restored_path = tmp_path / "restored" / "restored.db"
+    storage = Storage(str(source_path))
+    storage.create_entity(
+        EntityCreate(entity_id="BACKUP-1", name="Backup Entity", entity_type="account")
+    )
+
+    backup = storage.backup_to(backup_path)
+
+    assert backup == backup_path.resolve()
+    assert Storage.verify_database_file(backup) is True
+    restored = Storage.restore_from(backup, restored_path)
+    assert restored == restored_path.resolve()
+    assert Storage.verify_database_file(restored) is True
+    restored_storage = Storage(str(restored))
+    assert restored_storage.count_entities() == 1
+    assert restored_storage.get_entity("BACKUP-1")["name"] == "Backup Entity"
+
+
+def test_backup_and_restore_never_overwrite_existing_files(tmp_path) -> None:
+    storage = Storage(":memory:")
+    storage.create_entity(
+        EntityCreate(entity_id="SAFE-1", name="Safe Entity", entity_type="account")
+    )
+    backup_path = tmp_path / "backup.sqlite3"
+    backup_path.write_text("keep-existing-file")
+
+    with pytest.raises(FileExistsError):
+        storage.backup_to(backup_path)
+    assert backup_path.read_text() == "keep-existing-file"
+
+    invalid_backup = tmp_path / "invalid.sqlite3"
+    invalid_backup.write_text("not a SQLite database")
+    assert Storage.verify_database_file(invalid_backup) is False
+    with pytest.raises(ValueError, match="missing, corrupt"):
+        Storage.restore_from(invalid_backup, tmp_path / "restored.db")

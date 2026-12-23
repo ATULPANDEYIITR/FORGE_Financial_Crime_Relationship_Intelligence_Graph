@@ -6,6 +6,7 @@ import argparse
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from forge.config import Settings
 from forge.schemas import EntityCreate, TransactionCreate
@@ -71,12 +72,43 @@ def seed_demo_data(storage: Storage) -> dict[str, int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="FORGE command-line tools")
-    parser.add_argument("command", choices=["seed-demo"])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("seed-demo", help="insert the fictional demonstration dataset")
+
+    backup_parser = commands.add_parser("backup", help="create a consistent SQLite backup")
+    backup_parser.add_argument("--destination", type=Path)
+
+    verify_parser = commands.add_parser("verify-backup", help="check backup integrity and schema")
+    verify_parser.add_argument("backup_path", type=Path)
+
+    restore_parser = commands.add_parser("restore", help="restore a backup to a new database path")
+    restore_parser.add_argument("backup_path", type=Path)
+    restore_parser.add_argument("--destination", type=Path, required=True)
+
     args = parser.parse_args()
+    if args.command == "verify-backup":
+        valid = Storage.verify_database_file(args.backup_path)
+        print(json.dumps({"backup": str(args.backup_path), "valid": valid}, indent=2))
+        if not valid:
+            raise SystemExit(1)
+        return
+
+    if args.command == "restore":
+        restored = Storage.restore_from(args.backup_path, args.destination)
+        print(json.dumps({"restored_to": str(restored)}, indent=2))
+        return
+
     settings = Settings.from_env()
     storage = Storage(settings.database_path)
     if args.command == "seed-demo":
         print(json.dumps(seed_demo_data(storage), indent=2))
+    elif args.command == "backup":
+        destination = args.destination or (
+            Path("backups")
+            / f"forge-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.sqlite3"
+        )
+        backup = storage.backup_to(destination)
+        print(json.dumps({"backup": str(backup), "valid": True}, indent=2))
 
 
 if __name__ == "__main__":
