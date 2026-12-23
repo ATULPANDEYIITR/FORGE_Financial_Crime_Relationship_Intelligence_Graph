@@ -252,14 +252,21 @@ class Storage:
                 conn, "INVESTIGATION_VIEWED", "entity", entity_id, request_id
             )
 
-    def list_audit_events(self, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+    def read_audit_events(self, limit: int = 200, offset: int = 0) -> dict[str, Any]:
+        """Read one audit page and its total count from the same SQLite snapshot."""
         with self.connection() as conn:
+            conn.execute("BEGIN")
+            total_events = int(conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0])
             rows = conn.execute(
                 "SELECT event_id, occurred_at, request_id, action, object_type, object_id "
                 "FROM audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return {"total_events": total_events, "items": [dict(row) for row in rows]}
+
+    def list_audit_events(self, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+        """Return only the requested audit page for repository callers."""
+        return self.read_audit_events(limit=limit, offset=offset)["items"]
 
     def read_analysis_snapshot(
         self,

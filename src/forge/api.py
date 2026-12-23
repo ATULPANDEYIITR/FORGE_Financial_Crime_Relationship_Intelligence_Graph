@@ -166,8 +166,15 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         limit: int = Query(default=200, ge=1, le=1000),
         offset: int = Query(default=0, ge=0, le=1_000_000),
     ) -> dict[str, Any]:
-        items = repository.list_audit_events(limit=limit, offset=offset)
-        return {"count": len(items), "limit": limit, "offset": offset, "items": items}
+        page = repository.read_audit_events(limit=limit, offset=offset)
+        items = page["items"]
+        return {
+            "total_events": page["total_events"],
+            "returned": len(items),
+            "limit": limit,
+            "offset": offset,
+            "items": items,
+        }
 
     @app.get("/api/v1/analytics/summary", tags=["analysis"], dependencies=secured)
     def analytics_summary() -> dict[str, Any]:

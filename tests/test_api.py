@@ -306,4 +306,7 @@ def test_audit_events_correlate_writes_and_investigation_views_without_payload_d
         set(item) == {"event_id", "occurred_at", "request_id", "action", "object_type", "object_id"}
         for item in events
     )
-    assert client.get("/api/v1/audit-events?limit=1&offset=1").json()["count"] == 1
+    audit_page = client.get("/api/v1/audit-events?limit=1&offset=1").json()
+    assert audit_page["total_events"] == 4
+    assert audit_page["returned"] == 1
+    assert len(audit_page["items"]) == 1
