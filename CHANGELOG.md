@@ -8,6 +8,9 @@
 - Require API keys to contain at least 32 characters and reject example placeholders or unsafe non-local binds.
 - Add a Docker build-context ignore file and leave the example API key blank.
 - Pass the GitHub Actions matrix on Python 3.11, 3.12 and 3.13 with Ruff clean and 18 tests passing.
+- Add stable offset pagination for entity and transaction list routes.
+- Make investigation transaction limits configurable and expose match counts and truncation metadata.
+- Validate numeric, host, port, threshold and log-level settings for both environment-loaded and directly constructed Settings objects.
 
 ## 0.1.0 - 2026-12-23
 

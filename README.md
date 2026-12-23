@@ -12,6 +12,7 @@ FORGE is a local-first relationship-analysis service for exploring synthetic or 
 - A directed transaction graph and evidence links from relationships to transaction IDs.
 - Explainable rule signals for high-value transfers, transaction velocity, high-degree counterparties, and short circular flows.
 - Summary, alert, bounded graph, health, and entity-investigation API endpoints.
+- Stable offset pagination for entity and transaction lists, plus configurable bounded transaction detail in investigations.
 - Optional API-key authentication, interactive OpenAPI documentation, and a synthetic sample-data command.
 - Automated tests, CI, Docker, and local-only Compose configuration.
 
@@ -88,16 +89,16 @@ All data endpoints are under /api/v1.
 |---|---|---|
 | GET | /health | Database and service health |
 | POST | /entities | Create an entity |
-| GET | /entities | List entities; limit 1-1000 |
+| GET | /entities | List entities; limit 1-1000, offset 0-1,000,000 |
 | GET | /entities/{entity_id} | Retrieve one entity |
 | POST | /transactions | Create a transaction between existing entities |
-| GET | /transactions | List transactions; limit 1-1000 |
+| GET | /transactions | List transactions; limit 1-1000, offset 0-1,000,000 |
 | GET | /analytics/summary | Counts and alert summary |
 | GET | /alerts | Explainable signals; min_score 0-100 |
 | GET | /graph | Graph nodes and directed edges; bounded node/edge limits |
-| GET | /investigations/{entity_id} | One- or two-hop relationship investigation |
+| GET | /investigations/{entity_id} | One- or two-hop investigation; transaction_limit 1-1000 (default 200) |
 
-Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced entities return 404, and invalid input returns 422. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected.
+Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced entities return 404, and invalid input returns 422. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected. Entity lists are ordered by entity ID. Transaction lists are ordered newest first, with transaction ID as a stable tie-breaker. Both list endpoints support bounded offset pagination. Investigation responses report matched and returned transaction counts and explicitly flag result truncation, including when the underlying analysis window is capped.
 
 ### Entity example
 
@@ -153,7 +154,7 @@ Points are additive per entity and capped at 100. They are deterministic rule po
 | FORGE_MAX_GRAPH_EDGES | 5000 | Maximum directed relationships included in each analysis snapshot |
 | FORGE_LOG_LEVEL | info | Uvicorn log level |
 
-Numeric settings are validated at startup. Unsafe graph/transaction limits above the built-in caps are rejected. The graph edge cap applies before graph algorithms run; truncated analysis is flagged in summary, alert, graph and investigation responses. Velocity, counterparty-hub and circular-flow alerts include supporting transaction IDs, capped at 100 per alert with an evidence_truncated flag.
+Settings are validated whether loaded from environment variables or constructed directly in Python. Thresholds must be positive and finite, count and limit fields must be positive integers, ports must be 1-65535, and graph/transaction limits cannot exceed the built-in safety caps. The graph edge cap applies before graph algorithms run; truncated analysis is flagged in summary, alert, graph and investigation responses. Velocity, counterparty-hub and circular-flow alerts include supporting transaction IDs, capped at 100 per alert with an evidence_truncated flag.
 
 ## Architecture
 
