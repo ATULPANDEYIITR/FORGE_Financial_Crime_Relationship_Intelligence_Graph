@@ -172,3 +172,15 @@ def test_database_with_newer_schema_version_is_rejected(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="newer than the supported version"):
         Storage(str(database_path))
+
+
+
+def test_storage_health_check_requires_supported_schema_and_audit_guards(tmp_path) -> None:
+    database_path = tmp_path / "health.db"
+    storage = Storage(str(database_path))
+    assert storage.check() is True
+
+    with storage.connection() as conn:
+        conn.execute("DROP TRIGGER trg_audit_events_no_delete")
+
+    assert storage.check() is False

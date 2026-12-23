@@ -334,10 +334,7 @@ class Storage:
         return Storage._copy_database(source.resolve().as_uri() + "?mode=ro", True, destination)
 
     @staticmethod
-    def _is_valid_database(conn: sqlite3.Connection) -> bool:
-        integrity = conn.execute("PRAGMA integrity_check").fetchall()
-        if integrity != [("ok",)]:
-            return False
+    def _has_required_schema(conn: sqlite3.Connection) -> bool:
         schema_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if schema_version != Storage.SCHEMA_VERSION:
             return False
@@ -353,11 +350,14 @@ class Storage:
                 "SELECT name FROM sqlite_master WHERE type = 'trigger'"
             ).fetchall()
         }
+        required_tables = {"entities", "transactions", "audit_events"}
         required_triggers = {"trg_audit_events_no_update", "trg_audit_events_no_delete"}
-        return (
-            {"entities", "transactions", "audit_events"}.issubset(tables)
-            and required_triggers.issubset(triggers)
-        )
+        return required_tables.issubset(tables) and required_triggers.issubset(triggers)
+
+    @staticmethod
+    def _is_valid_database(conn: sqlite3.Connection) -> bool:
+        integrity = conn.execute("PRAGMA integrity_check").fetchall()
+        return integrity == [("ok",)] and Storage._has_required_schema(conn)
 
     @staticmethod
     def _copy_database(
@@ -397,5 +397,5 @@ class Storage:
 
     def check(self) -> bool:
         with self.connection() as conn:
-            result = conn.execute("PRAGMA quick_check").fetchone()[0]
-        return result == "ok"
+            integrity = conn.execute("PRAGMA quick_check").fetchone()[0]
+            return integrity == "ok" and self._has_required_schema(conn)

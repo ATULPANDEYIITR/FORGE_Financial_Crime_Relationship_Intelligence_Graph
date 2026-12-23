@@ -310,3 +310,18 @@ def test_audit_events_correlate_writes_and_investigation_views_without_payload_d
     assert audit_page["total_events"] == 4
     assert audit_page["returned"] == 1
     assert len(audit_page["items"]) == 1
+
+
+
+def test_health_returns_service_unavailable_when_audit_guard_is_missing(tmp_path) -> None:
+    settings = Settings(database_path=str(tmp_path / "missing-audit-guard.db"))
+    storage = Storage(settings.database_path)
+    with storage.connection() as conn:
+        conn.execute("DROP TRIGGER trg_audit_events_no_update")
+    client = TestClient(create_app(settings=settings, storage=storage))
+
+    response = client.get("/api/v1/health")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
+    assert response.json()["database"] == "unavailable"
