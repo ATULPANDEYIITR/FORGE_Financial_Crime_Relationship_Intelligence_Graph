@@ -7,13 +7,15 @@ The original repository was a starter: a placeholder main.py, a README title onl
 ## Completed
 
 - Verified repository read and push permissions for the connected ATULPANDEYIITR GitHub account.
-- Preserved the initial main commit (ef3ead8d1322d8465b7b05188147973ae4094e79) in branch backup-before-agent.
+- Preserved the original main commit (ef3ead8d1322d8465b7b05188147973ae4094e79) in branch backup-before-agent.
 - Implemented validated entity and transaction ingestion with strict schemas, duplicate conflict handling, referential checks, and SQLite persistence.
 - Implemented a directed NetworkX graph and explainable rules for high-value transactions, transaction velocity, high-degree counterparties, and two-to-four-node circular flows.
 - Added bounded graph and transaction analysis, graph evidence references, summary/alert/health endpoints, and one- or two-hop entity investigations.
 - Added optional X-API-Key protection, an OpenAPI security scheme, and a localhost-by-default startup guard.
 - Added a repeatable fictional demo dataset and idempotent forge seed-demo command.
 - Added automated tests, package metadata, dependency manifests, CI workflow, Dockerfile, Compose configuration, .env.example, README, PLAN, and CHANGELOG.
+- Published directly to main using two fast-forward Git-data commits. No force push, history rewrite, visibility change, or license change was made.
+- Verified main points to the published delivery commit and backup-before-agent still points to the original commit. The published repository tree contains the application, tests, CI, container files, and documentation.
 
 ## Validation results
 
@@ -23,14 +25,17 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - python -m pip install --no-build-isolation -e . -> editable package build and install passed.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.
 - Live Uvicorn smoke test -> health endpoint returned ok, authenticated summary returned successfully, and unauthenticated data route returned HTTP 401.
+- GitHub repository tree and key files were read back after publication. No real API key or production credential was committed.
 
 ## External verification blockers
 
-- Local Git clone and Git push are unavailable from this execution environment because DNS resolution for github.com fails. Repository changes are being published using the connected GitHub Git-data API.
+- Local Git clone and Git push are unavailable from this execution environment because DNS resolution for github.com fails. Repository commits and branch updates were made using the connected GitHub Git-data API instead.
+- No GitHub Actions run or commit status was returned for the delivery commit. The workflow file is present, but hosted CI is not reported as passing.
 - Ruff is declared in development dependencies and CI, but the local runtime does not have Ruff installed; the lint command could not run locally.
 - Docker is not installed in this runtime, so image build and Compose deployment could not be executed here.
+- A clean network clone cannot be completed while github.com DNS resolution is unavailable.
 - The GitHub integration can create backup branches and commits, but does not expose tag or release creation. backup-before-agent is a verified backup branch; no backup or release tag is claimed.
-- A clean network clone and hosted CI result cannot be verified until GitHub Actions executes after the repository commits.
+- No deployment credentials or existing hosting configuration were available or used. No live URL exists.
 
 ## Decisions and limits
 
@@ -40,8 +45,10 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Demo records are synthetic. No customer, account-holder, or production case data was added.
 - No external service, paid resource, secret, hosting environment, or production data store was provisioned.
 
-## Next steps
+## Remaining work
 
-1. Verify the main branch head and committed file tree.
-2. Inspect any GitHub Actions run exposed by the connected GitHub integration.
-3. Report the remaining clean-clone, hosted CI, Docker, Ruff, tag, and deployment checks accurately.
+1. Run GitHub Actions and resolve any failures reported by the hosted runner.
+2. Verify a clean clone installation/build/test/run on a networked machine.
+3. Run Ruff and Docker/Compose checks in an environment with those tools installed.
+4. Create backup/release tags using a tag-capable GitHub operation.
+5. Deploy only after a reviewed production hosting, authentication, privacy, encryption, monitoring, and backup configuration exists.
