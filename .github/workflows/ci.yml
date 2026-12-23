@@ -80,6 +80,19 @@ jobs:
           done
           test "$healthy" = "true"
 
+          # Assert the effective container security settings, not only the Compose YAML.
+          container_user="$(docker inspect --format='{{.Config.User}}' "$container_id")"
+          test "$container_user" = "forge"
+          docker exec "$container_id" python -c "import os; assert os.getuid() != 0"
+          readonly_root="$(docker inspect --format='{{.HostConfig.ReadonlyRootfs}}' "$container_id")"
+          test "$readonly_root" = "true"
+          dropped_caps="$(docker inspect --format='{{json .HostConfig.CapDrop}}' "$container_id")"
+          test "$dropped_caps" = '["ALL"]'
+          security_options="$(docker inspect --format='{{json .HostConfig.SecurityOpt}}' "$container_id")"
+          [[ "$security_options" == *"no-new-privileges:true"* ]]
+          host_bind="$(docker inspect --format='{{(index (index .HostConfig.PortBindings "8000/tcp") 0).HostIp}}' "$container_id")"
+          test "$host_bind" = "127.0.0.1"
+
           curl --fail --silent --show-error http://127.0.0.1:8000/api/v1/health
           curl --fail --silent --show-error \
             -H "X-API-Key: $api_key" \
