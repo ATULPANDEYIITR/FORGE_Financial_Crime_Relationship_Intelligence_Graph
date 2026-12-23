@@ -2,7 +2,7 @@
 
 ## Current state
 
-Second hardening pass is complete. Graph construction is capped before graph algorithms run, alert evidence is traceable, API readiness returns HTTP 503 when the database check fails, and non-local binding requires a strong non-placeholder API key. Latest implementation commit `3dfb23ca1bb056881c2f950956a5ea9167dd2530` passed the hosted CI matrix.
+Third hardening pass is complete. Investigation output now reports matched and returned transaction counts, pagination is available for entity and transaction lists, and configuration validation applies to direct Settings construction as well as environment-loaded settings. Graph caps, evidence traceability and API security protections remain in place. Latest implementation commit `150766387063c7f4392e80136de4f2faabe3f146` passed hosted CI run #9.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -22,6 +22,10 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Enforced graph-edge limits during snapshot creation and included supporting transaction IDs for velocity, hub and circular-flow signals; evidence lists are capped at 100 IDs with an explicit evidence_truncated flag.
 - Centralized truncation detection so summary, alert, graph, and investigation endpoints report omitted records consistently.
 - Resolved Ruff type-annotation and import findings reported by the initial hardening CI runs.
+- Added bounded offset pagination to entity and transaction list endpoints, preserving deterministic entity-ID and timestamp/transaction-ID ordering.
+- Made investigation transaction output configurable from 1 to 1,000 records and added matched/returned counts plus explicit result-window and response truncation flags.
+- Reused the same bounded transaction snapshot for investigation results to avoid an extra transaction read.
+- Centralized Settings validation so direct construction and environment loading both enforce finite positive thresholds, positive integer limits, built-in caps, port range, host formatting, API-key rules and allowed log levels.
 - Changed failed database readiness checks to HTTP 503.
 - Required non-local listeners to use a non-placeholder API key of at least 32 characters and changed .env.example to leave the key blank until configured.
 - Added .dockerignore to keep Git metadata, local data, secrets, and build/test artifacts out of the Docker build context.
@@ -32,7 +36,9 @@ The original repository was a starter: a placeholder main.py, a README title onl
 
 - Baseline starter: python -m pytest -q -> 1 passed (assertion-only test).
 - Previous implementation: python -m pytest -q -> 14 passed.
-- Current hardening pass: GitHub Actions run #7 (`51229521552`) passed on Python 3.11, 3.12, and 3.13. All three matrix jobs passed `ruff check .` and `pytest -q`; each reported 18 passing tests.
+- Previous hardening pass: GitHub Actions run #7 (`51229521552`) passed on Python 3.11, 3.12, and 3.13 with 18 tests per job.
+- Third hardening pass: GitHub Actions run #9 (`51230498153`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and `pytest -q` with 22 tests passing.
+- Documentation follow-up: GitHub Actions run #10 (`51230606934`) also passed on all three Python versions with Ruff clean and 22 tests passing.
 - Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.
@@ -43,7 +49,7 @@ The original repository was a starter: a placeholder main.py, a README title onl
 
 - Earlier implementation: the local 14-test suite passed after the `.env` configuration fix. The expanded 18-test suite is verified by hosted CI on Python 3.11-3.13.
 - Local Git clone and Git push are unavailable from this execution environment because DNS resolution for github.com fails. Repository commits and branch updates were made using the connected GitHub Git-data API instead.
-- Hosted CI run #7 passed on implementation commit `3dfb23ca1bb056881c2f950956a5ea9167dd2530`; the documentation follow-up will also trigger CI.
+- Hosted CI run #9 passed on the third-pass implementation commit; run #10 passed on the documentation follow-up. Both include Python 3.11, 3.12 and 3.13.
 - Ruff could not be run in the local runtime, but the hosted Ruff lint step passed on all three supported Python versions.
 - Docker is not installed in this runtime, so image build and Compose deployment could not be executed here.
 - A clean network clone cannot be completed while github.com DNS resolution is unavailable.
