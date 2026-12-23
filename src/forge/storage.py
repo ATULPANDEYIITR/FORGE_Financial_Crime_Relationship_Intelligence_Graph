@@ -122,10 +122,10 @@ class Storage:
             row = conn.execute("SELECT * FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
         return self._entity(row) if row else None
 
-    def list_entities(self, limit: int = 200) -> list[dict[str, Any]]:
+    def list_entities(self, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
         with self.connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM entities ORDER BY entity_id LIMIT ?", (limit,)
+                "SELECT * FROM entities ORDER BY entity_id LIMIT ? OFFSET ?", (limit, offset)
             ).fetchall()
         return [self._entity(row) for row in rows]
 
@@ -162,11 +162,11 @@ class Storage:
             ).fetchone()
         return self._transaction(row) if row else None
 
-    def list_transactions(self, limit: int = 20_000) -> list[dict[str, Any]]:
+    def list_transactions(self, limit: int = 20_000, offset: int = 0) -> list[dict[str, Any]]:
         with self.connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM transactions ORDER BY occurred_at DESC, transaction_id DESC LIMIT ?",
-                (limit,),
+                "SELECT * FROM transactions ORDER BY occurred_at DESC, transaction_id DESC LIMIT ? OFFSET ?",
+                (limit, offset),
             ).fetchall()
         return [self._transaction(row) for row in rows]
 

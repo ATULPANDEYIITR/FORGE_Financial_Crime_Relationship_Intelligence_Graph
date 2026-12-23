@@ -54,7 +54,9 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
     def analysis_snapshot() -> dict[str, Any]:
         entities = repository.list_entities(limit=config.max_graph_nodes)
         transactions = repository.list_transactions(limit=config.max_analysis_transactions)
-        return analyzer.analyze(entities, transactions)
+        snapshot = analyzer.analyze(entities, transactions)
+        snapshot["source_transactions"] = transactions
+        return snapshot
 
     def analysis_is_truncated(snapshot: dict[str, Any]) -> bool:
         return (
@@ -95,8 +97,11 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         tags=["entities"],
         dependencies=secured,
     )
-    def list_entities(limit: int = Query(default=200, ge=1, le=1000)) -> list[dict[str, Any]]:
-        return repository.list_entities(limit=limit)
+    def list_entities(
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ) -> list[dict[str, Any]]:
+        return repository.list_entities(limit=limit, offset=offset)
 
     @app.get(
         "/api/v1/entities/{entity_id}",
@@ -133,8 +138,11 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         tags=["transactions"],
         dependencies=secured,
     )
-    def list_transactions(limit: int = Query(default=200, ge=1, le=1000)) -> list[dict[str, Any]]:
-        return repository.list_transactions(limit=limit)
+    def list_transactions(
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ) -> list[dict[str, Any]]:
+        return repository.list_transactions(limit=limit, offset=offset)
 
     @app.get("/api/v1/analytics/summary", tags=["analysis"], dependencies=secured)
     def analytics_summary() -> dict[str, Any]:
@@ -207,7 +215,11 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         }
 
     @app.get("/api/v1/investigations/{entity_id}", tags=["analysis"], dependencies=secured)
-    def investigate(entity_id: str, hops: int = Query(default=1, ge=1, le=2)) -> dict[str, Any]:
+    def investigate(
+        entity_id: str,
+        hops: int = Query(default=1, ge=1, le=2),
+        transaction_limit: int = Query(default=200, ge=1, le=1000),
+    ) -> dict[str, Any]:
         entity = repository.get_entity(entity_id)
         if entity is None:
             raise HTTPException(status_code=404, detail="Entity not found")
@@ -219,11 +231,15 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         all_entities = {
             item["entity_id"]: item for item in repository.list_entities(limit=config.max_graph_nodes)
         }
-        transactions = [
+        matched_transactions = [
             item
-            for item in repository.list_transactions(limit=config.max_analysis_transactions)
+            for item in snapshot["source_transactions"]
             if item["from_entity_id"] in connected or item["to_entity_id"] in connected
-        ][:200]
+        ]
+        transactions = matched_transactions[:transaction_limit]
+        transaction_window_truncated = (
+            repository.count_transactions() > config.max_analysis_transactions
+        )
         alerts = [
             item for item in snapshot["alerts"] if set(item["entity_ids"]).intersection(connected)
         ]
@@ -231,6 +247,12 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
             "subject": entity,
             "connected_entities": [all_entities[item] for item in sorted(connected) if item in all_entities],
             "transactions": transactions,
+            "transactions_matched_in_window": len(matched_transactions),
+            "transactions_returned": len(transactions),
+            "transactions_truncated": (
+                len(matched_transactions) > transaction_limit or transaction_window_truncated
+            ),
+            "transaction_window_truncated": transaction_window_truncated,
             "alerts": alerts,
             "risk_score": snapshot["risk_scores"].get(entity_id, 0),
             "hops": hops,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
 from forge.api import create_app
@@ -74,7 +75,10 @@ def test_invalid_and_unbounded_inputs_are_rejected(tmp_path) -> None:
     bad = entity_payload("contains spaces")
     assert client.post("/api/v1/entities", json=bad).status_code == 422
     assert client.get("/api/v1/entities?limit=1001").status_code == 422
+    assert client.get("/api/v1/entities?offset=-1").status_code == 422
+    assert client.get("/api/v1/transactions?offset=1000001").status_code == 422
     assert client.get("/api/v1/graph?edge_limit=5001").status_code == 422
+    assert client.get("/api/v1/investigations/A-1?transaction_limit=1001").status_code == 422
 
 
 def test_api_key_protects_data_routes_but_health_remains_available(tmp_path) -> None:
@@ -145,8 +149,6 @@ def test_health_returns_service_unavailable_when_database_check_fails(tmp_path) 
 
 
 def test_settings_reject_short_api_keys_and_unsafe_bind_addresses() -> None:
-    import pytest
-
     with pytest.raises(ValueError, match="at least 32 characters"):
         Settings(api_key="too-short")
 
@@ -178,3 +180,74 @@ def test_truncation_is_reported_by_all_analysis_endpoints(tmp_path) -> None:
     assert client.get("/api/v1/alerts").json()["analysis_truncated"] is True
     assert client.get("/api/v1/graph").json()["truncated"] is True
     assert client.get("/api/v1/investigations/A-1").json()["analysis_truncated"] is True
+
+
+def test_settings_validate_limits_for_direct_construction() -> None:
+    with pytest.raises(ValueError, match="positive finite number"):
+        Settings(high_value_threshold=float("nan"))
+
+    with pytest.raises(ValueError, match="positive integer"):
+        Settings(velocity_count=0)
+
+    with pytest.raises(ValueError, match="safety caps"):
+        Settings(max_graph_nodes=1001)
+
+    with pytest.raises(ValueError, match="FORGE_PORT"):
+        Settings(port=65536)
+
+    with pytest.raises(ValueError, match="surrounding whitespace"):
+        Settings(host=" 127.0.0.1 ")
+
+
+def test_entity_and_transaction_lists_support_stable_offsets(tmp_path) -> None:
+    client = make_client(tmp_path)
+    for entity_id in ("A-1", "B-1", "C-1"):
+        assert client.post("/api/v1/entities", json=entity_payload(entity_id)).status_code == 201
+    entity_page = client.get("/api/v1/entities?limit=1&offset=1").json()
+    assert [item["entity_id"] for item in entity_page] == ["B-1"]
+
+    for tx_id in ("T-1", "T-2", "T-3"):
+        assert client.post(
+            "/api/v1/transactions", json=transaction_payload(tx_id, "A-1", "B-1")
+        ).status_code == 201
+    transaction_page = client.get("/api/v1/transactions?limit=1&offset=1").json()
+    assert len(transaction_page) == 1
+    assert transaction_page[0]["transaction_id"] == "T-2"
+
+
+def test_investigation_reports_transaction_result_truncation(tmp_path) -> None:
+    client = make_client(tmp_path)
+    assert client.post("/api/v1/entities", json=entity_payload("A-1")).status_code == 201
+    assert client.post("/api/v1/entities", json=entity_payload("B-1")).status_code == 201
+    for tx_id in ("T-1", "T-2", "T-3"):
+        assert client.post(
+            "/api/v1/transactions", json=transaction_payload(tx_id, "A-1", "B-1")
+        ).status_code == 201
+
+    response = client.get("/api/v1/investigations/A-1?transaction_limit=2")
+    payload = response.json()
+
+    assert response.status_code == 200
+    assert len(payload["transactions"]) == 2
+    assert payload["transactions_matched_in_window"] == 3
+    assert payload["transactions_returned"] == 2
+    assert payload["transactions_truncated"] is True
+    assert payload["transaction_window_truncated"] is False
+
+
+def test_investigation_reports_when_analysis_transaction_window_is_capped(tmp_path) -> None:
+    settings = Settings(database_path=str(tmp_path / "capped.db"), max_analysis_transactions=2)
+    client = TestClient(create_app(settings=settings, storage=Storage(settings.database_path)))
+    for entity_id in ("A-1", "B-1"):
+        assert client.post("/api/v1/entities", json=entity_payload(entity_id)).status_code == 201
+    for tx_id in ("T-1", "T-2", "T-3"):
+        assert client.post(
+            "/api/v1/transactions", json=transaction_payload(tx_id, "A-1", "B-1")
+        ).status_code == 201
+
+    payload = client.get("/api/v1/investigations/A-1?transaction_limit=10").json()
+
+    assert payload["transactions_matched_in_window"] == 2
+    assert payload["transactions_truncated"] is True
+    assert payload["transaction_window_truncated"] is True
+    assert payload["analysis_truncated"] is True
