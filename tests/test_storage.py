@@ -233,3 +233,57 @@ def test_health_and_backup_verification_reject_foreign_key_violations(tmp_path) 
 
     assert storage.check() is False
     assert Storage.verify_database_file(database_path) is False
+
+
+
+def test_entity_creation_preserves_audit_integrity_errors_and_rolls_back(
+    tmp_path, monkeypatch
+) -> None:
+    storage = Storage(str(tmp_path / "entity-audit-failure.db"))
+
+    def fail_audit(*args, **kwargs) -> None:
+        raise sqlite3.IntegrityError("audit insert rejected")
+
+    monkeypatch.setattr(storage, "_insert_audit_event", fail_audit)
+
+    with pytest.raises(sqlite3.IntegrityError, match="audit insert rejected"):
+        storage.create_entity(
+            EntityCreate(entity_id="ROLLBACK-ENTITY", name="Rollback Entity", entity_type="account")
+        )
+
+    assert storage.get_entity("ROLLBACK-ENTITY") is None
+    assert storage.list_audit_events() == []
+
+
+def test_transaction_creation_preserves_audit_integrity_errors_and_rolls_back(
+    tmp_path, monkeypatch
+) -> None:
+    storage = Storage(str(tmp_path / "transaction-audit-failure.db"))
+    storage.create_entity(
+        EntityCreate(entity_id="ROLLBACK-SOURCE", name="Source", entity_type="account")
+    )
+    storage.create_entity(
+        EntityCreate(entity_id="ROLLBACK-DEST", name="Destination", entity_type="account")
+    )
+    original_audit_count = len(storage.list_audit_events())
+
+    def fail_audit(*args, **kwargs) -> None:
+        raise sqlite3.IntegrityError("audit insert rejected")
+
+    monkeypatch.setattr(storage, "_insert_audit_event", fail_audit)
+
+    with pytest.raises(sqlite3.IntegrityError, match="audit insert rejected"):
+        storage.create_transaction(
+            TransactionCreate(
+                transaction_id="ROLLBACK-TX",
+                from_entity_id="ROLLBACK-SOURCE",
+                to_entity_id="ROLLBACK-DEST",
+                amount=Decimal("50.00"),
+                currency="INR",
+                occurred_at=datetime.now(UTC),
+                channel="test",
+            )
+        )
+
+    assert storage.get_transaction("ROLLBACK-TX") is None
+    assert len(storage.list_audit_events()) == original_audit_count

@@ -148,6 +148,18 @@ class Storage:
             "status": row["status"],
         }
 
+    @staticmethod
+    def _is_unique_constraint_error(exc: sqlite3.IntegrityError) -> bool:
+        """Identify primary-key/unique conflicts without hiding other integrity failures."""
+        error_code = getattr(exc, "sqlite_errorcode", None)
+        unique_codes = {
+            getattr(sqlite3, "SQLITE_CONSTRAINT_PRIMARYKEY", -1),
+            getattr(sqlite3, "SQLITE_CONSTRAINT_UNIQUE", -2),
+        }
+        if error_code in unique_codes:
+            return True
+        return "UNIQUE constraint failed:" in str(exc)
+
     def create_entity(
         self, item: EntityCreate, request_id: str | None = None
     ) -> dict[str, Any]:
@@ -163,7 +175,9 @@ class Storage:
                     conn, "ENTITY_CREATED", "entity", item.entity_id, request_id, created_at
                 )
         except sqlite3.IntegrityError as exc:
-            raise DuplicateRecordError(item.entity_id) from exc
+            if self._is_unique_constraint_error(exc):
+                raise DuplicateRecordError(item.entity_id) from exc
+            raise
         return self.get_entity(item.entity_id)  # type: ignore[return-value]
 
     def get_entity(self, entity_id: str) -> dict[str, Any] | None:
@@ -212,7 +226,9 @@ class Storage:
                     ingested_at,
                 )
         except sqlite3.IntegrityError as exc:
-            raise DuplicateRecordError(item.transaction_id) from exc
+            if self._is_unique_constraint_error(exc):
+                raise DuplicateRecordError(item.transaction_id) from exc
+            raise
         return self.get_transaction(item.transaction_id)  # type: ignore[return-value]
 
     def get_transaction(self, transaction_id: str) -> dict[str, Any] | None:
