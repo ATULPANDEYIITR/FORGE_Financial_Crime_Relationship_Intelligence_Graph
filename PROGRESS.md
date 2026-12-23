@@ -2,7 +2,7 @@
 
 ## Current state
 
-Sixth hardening pass is complete. FORGE now records request-correlated audit events for entity creation, transaction creation, and successful investigation views. Entity/transaction writes and their audit records share one database transaction. SQLite triggers reject ordinary audit-event updates and deletes, and backup verification checks that both protection triggers exist. Latest code commit `7515bcf4a7bdd52cfded9aefaec5769491147352` passed hosted CI run #17 on Python 3.11, 3.12, and 3.13 with Ruff clean and 28 tests passing.
+Eighth hardening pass is complete. The database now has transactional schema versioning and a safe version-0-to-version-1 upgrade, and refuses unsupported future schema versions. The health endpoint checks SQLite quick integrity, schema version, required tables, and audit-protection triggers. Audit pagination returns a consistent total-event count and current-page count. CI now covers Ubuntu and Windows across Python 3.11, 3.12, and 3.13. Latest code commit `00ada6ab1d080ed19171e9bd33a9871a176b620e` passed hosted CI run #23 on all six matrix combinations with Ruff clean and 33 tests passing.
 
 The local installation path loads .env files using python-dotenv while preserving explicit process-environment overrides.
 
@@ -28,6 +28,10 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added request-correlated audit events for entity creation, transaction creation, and investigation views. Entity and transaction writes store their audit record in the same transaction; SQLite triggers reject ordinary updates and deletes.
 - Added a paginated API route for audit events, server-generated X-Request-ID response headers, and API-key protection for audit-log access.
 - Made backup verification check the audit append-only triggers and added tests for missing guards and unauthorized audit-log access.
+- Added SQLite schema versioning with transactional DDL and a version-0 migration that preserves existing entity and transaction records; future schema versions are rejected.
+- Extended readiness checks to validate SQLite quick integrity, the supported schema version, required tables, and audit-protection triggers.
+- Made paginated audit reads return total event count and page result count from the same read transaction.
+- Expanded GitHub Actions to Ubuntu and Windows on Python 3.11, 3.12, and 3.13, and added end-to-end CLI tests for backup, verification, and restore.
 - Made investigation transaction output configurable from 1 to 1,000 records and added matched/returned counts plus explicit result-window and response truncation flags.
 - Reused the same bounded transaction snapshot for investigation results to avoid an extra transaction read.
 - Centralized Settings validation so direct construction and environment loading both enforce finite positive thresholds, positive integer limits, built-in caps, port range, host formatting, API-key rules and allowed log levels.
@@ -47,6 +51,10 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Consistent-analysis snapshot: GitHub Actions run #12 (`51232955593`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 23 tests.
 - SQLite backup and restore: GitHub Actions run #14 (`51233285326`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 25 tests.
 - Audit trail and guard verification: GitHub Actions run #17 (`51233933701`) passed on Python 3.11, 3.12, and 3.13. Each job passed `ruff check .` and all 28 tests.
+- Schema migration: GitHub Actions run #19 (`51234453104`) passed on Python 3.11, 3.12, and 3.13 with Ruff clean and 30 tests per job.
+- Cross-platform CI and CLI backup round trip: GitHub Actions run #21 (`51234688999`) passed on Ubuntu and Windows with Python 3.11, 3.12, and 3.13, with Ruff clean and 31 tests per job.
+- Snapshot-consistent audit pagination: GitHub Actions run #22 (`51234861613`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 31 tests per job.
+- Database readiness hardening: GitHub Actions run #23 (`51234979932`) passed on all six Ubuntu/Windows and Python combinations with Ruff clean and 33 tests per job.
 - Earlier source baseline: `python -m compileall -q src tests main.py` passed. Latest source was installed, linted, imported, and tested by the hosted Python 3.11-3.13 matrix.
 - python -m pip install --no-build-isolation -e . -> editable package build/install passed after adding python-dotenv.
 - forge seed-demo -> 7 synthetic entities and 8 synthetic transactions created; test confirms a second run creates 0 duplicates.

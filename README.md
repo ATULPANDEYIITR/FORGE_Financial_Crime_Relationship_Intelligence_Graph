@@ -43,7 +43,7 @@ Start the service:
 python main.py
 ~~~
 
-Open http://127.0.0.1:8000/docs for the interactive API reference. The OpenAPI document is at /openapi.json. When FORGE_API_KEY is set, use the Swagger Authorize control or send the value in the X-API-Key header for data routes. The health endpoint does not require the key and returns HTTP 503 when the database check fails. Graph and analysis responses indicate when bounded snapshots omit relationships or records.
+Open http://127.0.0.1:8000/docs for the interactive API reference. The OpenAPI document is at /openapi.json. When FORGE_API_KEY is set, use the Swagger Authorize control or send the value in the X-API-Key header for data routes. The health endpoint does not require the key and returns HTTP 503 when SQLite integrity, the schema version, or required audit-protection triggers fail validation. Graph and analysis responses indicate when bounded snapshots omit relationships or records.
 
 macOS/Linux activation and installation:
 
@@ -125,7 +125,7 @@ All data endpoints are under /api/v1.
 
 Creation returns HTTP 201. Duplicate identifiers return 409, missing referenced entities return 404, and invalid input returns 422. Unknown request fields are rejected. Transaction amounts must be positive; currency must contain three uppercase letters; timestamps are normalized to UTC; and self-transfers are rejected. Entity lists are ordered by entity ID. Transaction lists are ordered newest first, with transaction ID as a stable tie-breaker. Both list endpoints support bounded offset pagination. Investigation responses report matched and returned transaction counts and explicitly flag result truncation, including when the underlying analysis window is capped.
 
-Every API response includes a server-generated X-Request-ID header. The audit endpoint records entity creation, transaction creation, and successful investigation views with a timestamp, action, object identifier, and request ID. It does not store names, amounts, currencies, or full request payloads. Audit events are paginated and protected by the same API-key gate as the other data routes.
+Every API response includes a server-generated X-Request-ID header. The audit endpoint records entity creation, transaction creation, and successful investigation views with a timestamp, action, object identifier, and request ID. It does not store names, amounts, currencies, or full request payloads. Audit events are paginated and protected by the same API-key gate as the other data routes. The response reports `total_events` across the audit table separately from `returned` for the current page; both values use one consistent SQLite read snapshot.
 
 Audit events are append-only at the application database level: SQLite triggers reject ordinary UPDATE and DELETE statements. This is not tamper-proof storage because an administrator with direct database access can still alter the file or schema. The shared API key does not identify an individual analyst; request IDs provide request correlation, not user attribution. Production deployments should forward audit events to a separately controlled, immutable logging service and use per-user authentication.
 
@@ -212,7 +212,7 @@ NetworkX directed graph
 JSON API responses + OpenAPI documentation
 ~~~
 
-The package is divided into configuration, request schemas, persistence, graph analysis, HTTP routes, and command-line utilities. SQLite avoids a mandatory external database service. Each summary, alert, graph, and investigation response reads entity records, transaction records, and source counts inside one explicit SQLite read transaction. This gives each response a consistent database view while retaining bounded entity and recent-transaction windows; the graph endpoint also enforces explicit node and edge limits.
+The package is divided into configuration, request schemas, persistence, graph analysis, HTTP routes, and command-line utilities. SQLite avoids a mandatory external database service. Each summary, alert, graph, and investigation response reads entity records, transaction records, and source counts inside one explicit SQLite read transaction. This gives each response a consistent database view while retaining bounded entity and recent-transaction windows; the graph endpoint also enforces explicit node and edge limits. The database tracks its schema with SQLite `PRAGMA user_version` (currently version 1). Startup applies the version-0-to-version-1 schema migration in a transaction while preserving existing rows, and refuses to open a database marked with a newer unsupported version.
 
 ## Tests and CI
 
@@ -224,7 +224,7 @@ ruff check .
 python -m compileall -q src tests main.py
 ~~~
 
-GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main.
+GitHub Actions runs lint and tests on Ubuntu and Windows with Python 3.11, 3.12, and 3.13 for pushes and pull requests to main. The test suite includes end-to-end backup, backup verification, and restore command coverage.
 
 ## Docker deployment
 
