@@ -174,6 +174,46 @@ class Storage:
         with self.connection() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0])
 
+    def read_analysis_snapshot(
+        self,
+        *,
+        entity_limit: int,
+        transaction_limit: int,
+        subject_entity_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Read bounded analysis records and their counts from one SQLite snapshot."""
+        with self.connection() as conn:
+            # BEGIN before the first SELECT pins all subsequent reads to one SQLite
+            # snapshot, even when another connection commits writes concurrently.
+            conn.execute("BEGIN")
+            entity_count = int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
+            transaction_count = int(
+                conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+            )
+            entity_rows = conn.execute(
+                "SELECT * FROM entities ORDER BY entity_id LIMIT ?", (entity_limit,)
+            ).fetchall()
+            transaction_rows = conn.execute(
+                "SELECT * FROM transactions "
+                "ORDER BY occurred_at DESC, transaction_id DESC LIMIT ?",
+                (transaction_limit,),
+            ).fetchall()
+            subject_row = None
+            if subject_entity_id is not None:
+                subject_row = conn.execute(
+                    "SELECT * FROM entities WHERE entity_id = ?", (subject_entity_id,)
+                ).fetchone()
+
+        return {
+            "entities": [self._entity(row) for row in entity_rows],
+            "transactions": [self._transaction(row) for row in transaction_rows],
+            "entity_count": entity_count,
+            "transaction_count": transaction_count,
+            "entities_truncated": entity_count > entity_limit,
+            "transactions_truncated": transaction_count > transaction_limit,
+            "subject": self._entity(subject_row) if subject_row else None,
+        }
+
     def check(self) -> bool:
         with self.connection() as conn:
             result = conn.execute("PRAGMA quick_check").fetchone()[0]

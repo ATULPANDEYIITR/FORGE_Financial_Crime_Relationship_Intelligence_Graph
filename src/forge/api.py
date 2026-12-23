@@ -51,18 +51,27 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
                 )
         return await call_next(request)
 
-    def analysis_snapshot() -> dict[str, Any]:
-        entities = repository.list_entities(limit=config.max_graph_nodes)
-        transactions = repository.list_transactions(limit=config.max_analysis_transactions)
-        snapshot = analyzer.analyze(entities, transactions)
-        snapshot["source_transactions"] = transactions
+    def analysis_snapshot(subject_entity_id: str | None = None) -> dict[str, Any]:
+        source = repository.read_analysis_snapshot(
+            entity_limit=config.max_graph_nodes,
+            transaction_limit=config.max_analysis_transactions,
+            subject_entity_id=subject_entity_id,
+        )
+        snapshot = analyzer.analyze(source["entities"], source["transactions"])
+        snapshot["source_entities"] = source["entities"]
+        snapshot["source_transactions"] = source["transactions"]
+        snapshot["source_entity_count"] = source["entity_count"]
+        snapshot["source_transaction_count"] = source["transaction_count"]
+        snapshot["entity_window_truncated"] = source["entities_truncated"]
+        snapshot["transaction_window_truncated"] = source["transactions_truncated"]
+        snapshot["subject_entity"] = source["subject"]
         return snapshot
 
     def analysis_is_truncated(snapshot: dict[str, Any]) -> bool:
         return (
             snapshot["graph_truncated"]
-            or repository.count_entities() > config.max_graph_nodes
-            or repository.count_transactions() > config.max_analysis_transactions
+            or snapshot["entity_window_truncated"]
+            or snapshot["transaction_window_truncated"]
         )
 
     @app.get("/api/v1/health", tags=["operations"])
@@ -148,8 +157,8 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
     def analytics_summary() -> dict[str, Any]:
         snapshot = analysis_snapshot()
         return {
-            "entities": repository.count_entities(),
-            "transactions": repository.count_transactions(),
+            "entities": snapshot["source_entity_count"],
+            "transactions": snapshot["source_transaction_count"],
             "analyzed_transactions": snapshot["analyzed_transaction_count"],
             "relationships": snapshot["relationship_count"],
             "graph_transactions": snapshot["graph_transaction_count"],
@@ -194,7 +203,7 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
             for source, target in sorted(graph.edges())
             if source in selected and target in selected
         ][:effective_edge_limit]
-        entities = {item["entity_id"]: item for item in repository.list_entities(limit=1000)}
+        entities = {item["entity_id"]: item for item in snapshot["source_entities"]}
         return {
             "nodes": [
                 {
@@ -220,26 +229,25 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         hops: int = Query(default=1, ge=1, le=2),
         transaction_limit: int = Query(default=200, ge=1, le=1000),
     ) -> dict[str, Any]:
-        entity = repository.get_entity(entity_id)
+        snapshot = analysis_snapshot(subject_entity_id=entity_id)
+        entity = snapshot["subject_entity"]
         if entity is None:
             raise HTTPException(status_code=404, detail="Entity not found")
-        snapshot = analysis_snapshot()
         graph = snapshot["graph"]
         undirected = graph.to_undirected()
         connected = nx_neighborhood(undirected, entity_id, hops) if entity_id in undirected else set()
         connected.add(entity_id)
         all_entities = {
-            item["entity_id"]: item for item in repository.list_entities(limit=config.max_graph_nodes)
+            item["entity_id"]: item for item in snapshot["source_entities"]
         }
+        all_entities.setdefault(entity_id, entity)
         matched_transactions = [
             item
             for item in snapshot["source_transactions"]
             if item["from_entity_id"] in connected or item["to_entity_id"] in connected
         ]
         transactions = matched_transactions[:transaction_limit]
-        transaction_window_truncated = (
-            repository.count_transactions() > config.max_analysis_transactions
-        )
+        transaction_window_truncated = snapshot["transaction_window_truncated"]
         alerts = [
             item for item in snapshot["alerts"] if set(item["entity_ids"]).intersection(connected)
         ]
