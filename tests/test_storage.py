@@ -109,3 +109,14 @@ def test_audit_events_are_append_only() -> None:
         with storage.connection() as conn:
             conn.execute("DELETE FROM audit_events WHERE event_id = ?", (events[0]["event_id"],))
     assert storage.list_audit_events()[0]["object_id"] == "AUDIT-1"
+
+
+
+def test_backup_verification_requires_audit_protection_triggers(tmp_path) -> None:
+    database_path = tmp_path / "without-audit-guards.db"
+    storage = Storage(str(database_path))
+
+    with storage.connection() as conn:
+        conn.execute("DROP TRIGGER trg_audit_events_no_update")
+
+    assert Storage.verify_database_file(database_path) is False

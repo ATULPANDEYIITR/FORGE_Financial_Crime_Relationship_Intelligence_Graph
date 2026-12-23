@@ -241,7 +241,7 @@ class Storage:
         with self.connection() as conn:
             rows = conn.execute(
                 "SELECT event_id, occurred_at, request_id, action, object_type, object_id "
-                "FROM audit_events ORDER BY event_id DESC LIMIT ? OFFSET ?",
+                "FROM audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -322,7 +322,17 @@ class Storage:
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             ).fetchall()
         }
-        return {"entities", "transactions", "audit_events"}.issubset(tables)
+        triggers = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+            ).fetchall()
+        }
+        required_triggers = {"trg_audit_events_no_update", "trg_audit_events_no_delete"}
+        return (
+            {"entities", "transactions", "audit_events"}.issubset(tables)
+            and required_triggers.issubset(triggers)
+        )
 
     @staticmethod
     def _copy_database(

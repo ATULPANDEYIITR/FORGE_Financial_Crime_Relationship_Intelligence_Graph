@@ -85,6 +85,7 @@ def test_api_key_protects_data_routes_but_health_remains_available(tmp_path) -> 
     client = make_client(tmp_path, api_key="test-secret-key-with-at-least-thirty-two-characters")
     assert client.get("/api/v1/health").status_code == 200
     assert client.get("/api/v1/entities").status_code == 401
+    assert client.get("/api/v1/audit-events").status_code == 401
     assert client.get("/api/v1/entities", headers={"X-API-Key": "wrong"}).status_code == 401
     assert client.get(
         "/api/v1/entities", headers={"X-API-Key": "test-secret-key-with-at-least-thirty-two-characters"}
