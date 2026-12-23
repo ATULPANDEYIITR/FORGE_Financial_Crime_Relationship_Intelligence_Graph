@@ -25,6 +25,19 @@ class Settings:
     port: int = 8000
     log_level: str = "info"
 
+    def __post_init__(self) -> None:
+        if self.api_key is not None:
+            if len(self.api_key) < 32:
+                raise ValueError("FORGE_API_KEY must contain at least 32 characters")
+            if self.api_key != self.api_key.strip():
+                raise ValueError("FORGE_API_KEY must not contain leading or trailing whitespace")
+            if self.api_key.lower().startswith(("replace-this", "change-me", "your-local-secret")):
+                raise ValueError("FORGE_API_KEY must not contain an example placeholder")
+        if self.host not in {"127.0.0.1", "localhost", "::1"} and not self.api_key:
+            raise ValueError("FORGE_API_KEY is required when binding outside localhost")
+        if self.log_level not in {"critical", "error", "warning", "info", "debug", "trace"}:
+            raise ValueError("FORGE_LOG_LEVEL must be critical, error, warning, info, debug, or trace")
+
     @classmethod
     def from_env(cls) -> "Settings":
         """Load local .env values without overriding the process environment."""
@@ -50,7 +63,11 @@ class Settings:
         if not 1 <= port <= 65535:
             raise ValueError("FORGE_PORT must be between 1 and 65535")
 
-        api_key = os.getenv("FORGE_API_KEY") or None
+        api_key_value = os.getenv("FORGE_API_KEY")
+        api_key = api_key_value.strip() if api_key_value and api_key_value.strip() else None
+        host = os.getenv("FORGE_HOST", "127.0.0.1").strip()
+        if not host:
+            raise ValueError("FORGE_HOST must not be empty")
         database_path = os.getenv("FORGE_DATABASE_PATH", "data/forge.db")
         if database_path != ":memory:":
             database_path = str(Path(database_path).expanduser())
@@ -66,7 +83,7 @@ class Settings:
             max_analysis_transactions=max_transactions,
             max_graph_nodes=max_nodes,
             max_graph_edges=max_edges,
-            host=os.getenv("FORGE_HOST", "127.0.0.1"),
+            host=host,
             port=port,
             log_level=os.getenv("FORGE_LOG_LEVEL", "info").lower(),
         )

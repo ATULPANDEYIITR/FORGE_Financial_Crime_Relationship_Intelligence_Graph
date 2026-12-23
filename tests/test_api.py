@@ -78,12 +78,12 @@ def test_invalid_and_unbounded_inputs_are_rejected(tmp_path) -> None:
 
 
 def test_api_key_protects_data_routes_but_health_remains_available(tmp_path) -> None:
-    client = make_client(tmp_path, api_key="test-secret-key")
+    client = make_client(tmp_path, api_key="test-secret-key-with-at-least-thirty-two-characters")
     assert client.get("/api/v1/health").status_code == 200
     assert client.get("/api/v1/entities").status_code == 401
     assert client.get("/api/v1/entities", headers={"X-API-Key": "wrong"}).status_code == 401
     assert client.get(
-        "/api/v1/entities", headers={"X-API-Key": "test-secret-key"}
+        "/api/v1/entities", headers={"X-API-Key": "test-secret-key-with-at-least-thirty-two-characters"}
     ).status_code == 200
 
 
@@ -124,9 +124,57 @@ def test_settings_load_dotenv_without_overriding_process_environment(tmp_path, m
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("FORGE_API_KEY", raising=False)
     monkeypatch.setenv("FORGE_PORT", "8123")
-    (tmp_path / ".env").write_text("FORGE_API_KEY=dotenv-test-key\nFORGE_PORT=9000\n")
+    (tmp_path / ".env").write_text("FORGE_API_KEY=dotenv-test-key-with-at-least-thirty-two-characters\nFORGE_PORT=9000\n")
 
     settings = Settings.from_env()
 
-    assert settings.api_key == "dotenv-test-key"
+    assert settings.api_key == "dotenv-test-key-with-at-least-thirty-two-characters"
     assert settings.port == 8123
+
+
+def test_health_returns_service_unavailable_when_database_check_fails(tmp_path) -> None:
+    settings = Settings(database_path=":memory:")
+    storage = Storage(":memory:")
+    storage.check = lambda: False
+    client = TestClient(create_app(settings=settings, storage=storage))
+
+    response = client.get("/api/v1/health")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
+
+
+def test_settings_reject_short_api_keys_and_unsafe_bind_addresses() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="at least 32 characters"):
+        Settings(api_key="too-short")
+
+    with pytest.raises(ValueError, match="required when binding outside localhost"):
+        Settings(host="0.0.0.0")
+
+    with pytest.raises(ValueError, match="example placeholder"):
+        Settings(api_key="replace-this-with-a-long-random-secret")
+
+    with pytest.raises(ValueError, match="leading or trailing whitespace"):
+        Settings(api_key=" " + "a" * 32)
+
+
+def test_truncation_is_reported_by_all_analysis_endpoints(tmp_path) -> None:
+    database = tmp_path / "bounded.db"
+    settings = Settings(database_path=str(database), max_graph_edges=1)
+    storage = Storage(str(database))
+    client = TestClient(create_app(settings=settings, storage=storage))
+    for entity_id in ("A-1", "B-1", "C-1"):
+        assert client.post("/api/v1/entities", json=entity_payload(entity_id)).status_code == 201
+    assert client.post(
+        "/api/v1/transactions", json=transaction_payload("T-1", "A-1", "B-1")
+    ).status_code == 201
+    assert client.post(
+        "/api/v1/transactions", json=transaction_payload("T-2", "B-1", "C-1")
+    ).status_code == 201
+
+    assert client.get("/api/v1/analytics/summary").json()["analysis_truncated"] is True
+    assert client.get("/api/v1/alerts").json()["analysis_truncated"] is True
+    assert client.get("/api/v1/graph").json()["truncated"] is True
+    assert client.get("/api/v1/investigations/A-1").json()["analysis_truncated"] is True

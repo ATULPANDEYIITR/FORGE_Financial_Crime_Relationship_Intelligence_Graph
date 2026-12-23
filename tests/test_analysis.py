@@ -40,6 +40,10 @@ def test_identifies_velocity_hubs_and_short_cycles() -> None:
     cycle_alert = next(item for item in snapshot["alerts"] if item["signal"] == "SHORT_CIRCULAR_FLOW")
     assert len(cycle_alert["transaction_ids"]) == 3
     assert "HIGH_TRANSACTION_VELOCITY" in signals
+    velocity_alert = next(item for item in snapshot["alerts"] if item["signal"] == "HIGH_TRANSACTION_VELOCITY")
+    assert len(velocity_alert["transaction_ids"]) >= 5
+    hub_alert = next(item for item in snapshot["alerts"] if item["signal"] == "SHARED_COUNTERPARTY_HUB")
+    assert len(hub_alert["transaction_ids"]) >= 4
     assert "SHARED_COUNTERPARTY_HUB" in signals
     assert snapshot["risk_scores"]["A"] > 0
 
@@ -63,3 +67,17 @@ def test_risk_scores_are_capped_at_one_hundred() -> None:
     ]
     snapshot = RelationshipAnalyzer(Settings()).analyze(entities, transactions)
     assert snapshot["risk_scores"]["A"] == 100
+
+
+def test_graph_edge_cap_is_enforced_and_reported() -> None:
+    entities = [entity(item) for item in ["A", "B", "C"]]
+    transactions = [
+        transaction("1", "A", "B", "10", 0),
+        transaction("2", "B", "C", "10", 1),
+    ]
+    snapshot = RelationshipAnalyzer(Settings(max_graph_edges=1)).analyze(entities, transactions)
+
+    assert snapshot["relationship_count"] == 1
+    assert snapshot["graph_truncated"] is True
+    assert snapshot["analyzed_transaction_count"] == 2
+    assert snapshot["graph_transaction_count"] == 1
