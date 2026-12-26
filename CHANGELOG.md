@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add a responsive analyst workbench for dashboards, entity and transaction entry, signals, graph exploration, investigations, and audit review.
+- Serve the workbench and assets through FastAPI with a restrictive content-security policy, no-store API responses, and browser security headers.
+- Keep the API key in browser memory only; do not persist it in local or session storage.
+- Package frontend assets in built distributions and add Compose process, memory, CPU, temporary-filesystem, and log limits.
+
+## 0.2.0 - 2026-12-26
+
+- Add the responsive API-connected analyst workbench.
+- Add validated atomic CSV data ingestion.
+
+
 - Add validated CSV ingestion for entity and transaction records, with 50,000-row file caps, dry-run database validation, atomic batch writes, and correlated audit events.
 
 - Enforce graph relationship caps during analysis and report truncated snapshots.

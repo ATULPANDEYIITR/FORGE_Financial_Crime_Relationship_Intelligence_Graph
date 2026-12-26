@@ -5,11 +5,13 @@ from __future__ import annotations
 import hmac
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import APIKeyHeader
+from fastapi.staticfiles import StaticFiles
 
 from forge.analysis import RelationshipAnalyzer
 from forge.config import Settings
@@ -28,11 +30,13 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
             "A local-first, explainable graph-analysis service. Signals are investigative "
             "leads only and must not be treated as determinations of financial crime."
         ),
-        version="0.1.0",
+        version="0.2.0",
     )
     app.state.settings = config
     app.state.storage = repository
     app.state.analyzer = analyzer
+    static_dir = Path(__file__).with_name("static")
+    app.mount("/assets", StaticFiles(directory=static_dir), name="assets")
     documented_api_key = APIKeyHeader(name="X-API-Key", auto_error=False)
     secured = [Depends(documented_api_key)]
 
@@ -40,24 +44,42 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
     async def api_key_guard(request: Request, call_next: Any) -> Any:
         request_id = uuid.uuid4().hex
         request.state.request_id = request_id
-        if (
+        unauthorized = (
             config.api_key
             and request.url.path.startswith("/api/v1/")
             and request.url.path != "/api/v1/health"
-        ):
-            supplied = request.headers.get("x-api-key", "")
-            if not hmac.compare_digest(supplied, config.api_key):
-                return JSONResponse(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content={"detail": "Valid X-API-Key header required"},
-                    headers={
-                        "WWW-Authenticate": "ApiKey",
-                        "X-Request-ID": request_id,
-                    },
-                )
-        response = await call_next(request)
+            and not hmac.compare_digest(
+                request.headers.get("x-api-key", ""), config.api_key
+            )
+        )
+        if unauthorized:
+            response = JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Valid X-API-Key header required"},
+                headers={"WWW-Authenticate": "ApiKey"},
+            )
+        else:
+            response = await call_next(request)
+
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.url.path.startswith("/api/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        if request.url.path == "/" or request.url.path.startswith("/assets/"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "connect-src 'self'; img-src 'self' data:; font-src 'self'; "
+                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+            )
+            response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.get("/", include_in_schema=False, tags=["workbench"])
+    def analyst_workbench() -> FileResponse:
+        return FileResponse(static_dir / "index.html", media_type="text/html")
 
     def analysis_snapshot(subject_entity_id: str | None = None) -> dict[str, Any]:
         source = repository.read_analysis_snapshot(

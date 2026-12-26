@@ -17,6 +17,21 @@ FORGE is a local-first relationship-analysis service for exploring synthetic or 
 - Request-correlated audit events for entity creation, transaction creation, and investigation views.
 - Automated tests, CI, Docker, and local-only Compose configuration.
 
+## Analyst workbench
+
+The FastAPI service serves a responsive analyst application at [http://127.0.0.1:8000/](http://127.0.0.1:8000/). The interface uses the existing REST API and database; it does not require a separate frontend server.
+
+Workbench capabilities:
+- Monitoring overview with entity, transaction, relationship, and investigative-signal counts.
+- Entity creation, searchable entity register, and direct investigation actions.
+- Transaction creation with entity selection and API-side validation.
+- Filterable rule-based signals with explanations and supporting evidence references.
+- Bounded SVG relationship graph; select a node to open an investigation.
+- One- or two-hop investigations with connected entities, signals, and matching transactions.
+- Latest audit-event review and request-correlation identifiers.
+
+The workbench is served from the same origin as the API. When an API key is configured, enter it through the API connection dialog. The browser holds the key in JavaScript memory only; it is not written to localStorage or sessionStorage and is cleared when the page reloads or closes. Use HTTPS behind a TLS-terminating reverse proxy for remote access. A shared API key is not an analyst identity or an RBAC system.
+
 ## Requirements
 
 - Python 3.11 or newer.
@@ -265,7 +280,7 @@ docker compose ps
 docker compose logs -f forge
 ~~~
 
-Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Hosted CI inspects the running container and verifies the effective non-root user/UID, read-only root filesystem, all-capabilities-dropped setting, no-new-privileges option, and loopback-only host binding. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
+Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, has a health check, a no-execute temporary filesystem, a PID limit, bounded CPU and memory, and rotating JSON logs. Hosted CI inspects the running container and verifies the effective non-root user/UID, read-only root filesystem, all-capabilities-dropped setting, no-new-privileges option, and loopback-only host binding. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
 
 Do not expose the port publicly without a reviewed TLS-terminating reverse proxy, strong secrets management, access controls, audit logging, encryption, backup/restore procedures, and operational monitoring.
 

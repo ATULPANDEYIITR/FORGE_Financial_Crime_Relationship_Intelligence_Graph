@@ -325,3 +325,54 @@ def test_health_returns_service_unavailable_when_audit_guard_is_missing(tmp_path
     assert response.status_code == 503
     assert response.json()["status"] == "degraded"
     assert response.json()["database"] == "unavailable"
+
+
+
+def test_analyst_workbench_and_assets_are_served_with_security_headers(tmp_path) -> None:
+    client = make_client(tmp_path)
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "FORGE" in response.text
+    assert "analyst-workbench" in response.text
+    assert "Content-Security-Policy" in response.headers
+    assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+    assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Cache-Control"] == "no-store"
+
+    asset = client.get("/assets/app.js")
+
+    assert asset.status_code == 200
+    assert "javascript" in asset.headers["content-type"]
+    assert asset.headers["X-Content-Type-Options"] == "nosniff"
+    assert "localStorage" not in asset.text
+    assert "sessionStorage" not in asset.text
+    assert "X-API-Key" in asset.text
+
+
+def test_api_responses_are_not_cached_and_security_headers_are_set(tmp_path) -> None:
+    client = make_client(tmp_path)
+
+    response = client.get("/api/v1/health")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+
+
+def test_api_key_rejection_includes_request_and_security_headers(tmp_path) -> None:
+    client = make_client(
+        tmp_path,
+        api_key="test-secret-key-with-at-least-thirty-two-characters",
+    )
+
+    response = client.get("/api/v1/entities")
+
+    assert response.status_code == 401
+    assert response.headers["X-Request-ID"]
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["Cache-Control"] == "no-store"
