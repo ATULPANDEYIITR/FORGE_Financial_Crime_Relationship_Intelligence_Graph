@@ -486,8 +486,7 @@ class Storage:
                 )
                 if missing_entity_ids:
                     raise ValueError(
-                        "Transactions reference unknown entities: "
-                        + ", ".join(missing_entity_ids[:20])
+                        f"Transactions reference unknown entities ({len(missing_entity_ids)} missing)"
                     )
 
                 for item in entities:

@@ -106,13 +106,14 @@ def test_storage_csv_import_rejects_missing_references_without_partial_writes() 
     storage = Storage(":memory:")
     batch = load_csv_batch_from_text(missing_reference=True)
 
-    with pytest.raises(ValueError, match="unknown entities"):
+    with pytest.raises(ValueError, match="unknown entities") as captured:
         storage.import_records(
             batch.entities,
             batch.transactions,
             request_id="invalidrun123",
         )
 
+    assert "MISSING" not in str(captured.value)
     assert storage.count_entities() == 0
     assert storage.count_transactions() == 0
     assert storage.list_audit_events() == []
@@ -158,6 +159,87 @@ def test_import_csv_cli_supports_dry_run_and_commit(tmp_path, monkeypatch, capsy
     assert imported["transactions_imported"] == 1
     assert Storage(str(database)).count_entities() == 2
     assert Storage(str(database)).count_transactions() == 1
+
+
+
+def test_csv_validation_rejects_duplicate_ids_and_unknown_columns(tmp_path) -> None:
+    duplicate_ids = tmp_path / "duplicate-ids.csv"
+    duplicate_ids.write_text(
+        "entity_id,name\\n"
+        "DUP-1,First\\n"
+        "DUP-1,Second\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(CSVImportError, match="duplicate entity_id"):
+        load_csv_batch(entities_path=duplicate_ids)
+
+    unknown_column = tmp_path / "unknown-column.csv"
+    unknown_column.write_text(
+        "entity_id,name,private_note\\n"
+        "SAFE-1,Account,not-supported\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(CSVImportError, match="unsupported columns"):
+        load_csv_batch(entities_path=unknown_column)
+
+
+def test_csv_validation_does_not_ignore_extra_columns_on_blank_rows(tmp_path) -> None:
+    entities = tmp_path / "extra-blank-row.csv"
+    entities.write_text(
+        "entity_id,name\\n"
+        ",,unexpected\\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(CSVImportError, match="too many columns"):
+        load_csv_batch(entities_path=entities)
+
+
+def test_csv_validation_enforces_the_row_limit_before_model_parsing(tmp_path, monkeypatch) -> None:
+    entities = tmp_path / "over-limit.csv"
+    entities.write_text(
+        "entity_id,name\\n"
+        "ROW-1,First\\n"
+        "ROW-2,Second\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(csv_import, "MAX_CSV_ROWS", 1)
+
+    with pytest.raises(CSVImportError, match="exceeds the 1-row import limit"):
+        load_csv_batch(entities_path=entities)
+
+
+def test_csv_import_rolls_back_staged_entities_when_transaction_conflicts() -> None:
+    storage = Storage(":memory:")
+    storage.create_entity(EntityCreate(entity_id="OLD-SOURCE", name="Old source"))
+    storage.create_entity(EntityCreate(entity_id="OLD-TARGET", name="Old target"))
+    storage.create_transaction(
+        TransactionCreate(
+            transaction_id="BATCH-TX-1",
+            from_entity_id="OLD-SOURCE",
+            to_entity_id="OLD-TARGET",
+            amount=Decimal("1.00"),
+            currency="INR",
+            occurred_at=datetime.now(UTC),
+            channel="test",
+        )
+    )
+    original_audit_count = len(storage.list_audit_events())
+    batch = load_csv_batch_from_text()
+
+    with pytest.raises(DuplicateRecordError, match="conflicts with an existing"):
+        storage.import_records(
+            batch.entities,
+            batch.transactions,
+            request_id="rollbackrun123",
+        )
+
+    assert storage.count_entities() == 2
+    assert storage.count_transactions() == 1
+    assert storage.get_entity("BATCH-A") is None
+    assert storage.get_entity("BATCH-B") is None
+    assert len(storage.list_audit_events()) == original_audit_count
+
 
 
 def load_csv_batch_from_text(*, missing_reference: bool = False):

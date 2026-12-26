@@ -67,14 +67,22 @@ def _read_csv(
             if errors:
                 raise CSVImportError(errors)
 
+            rows_seen = 0
             for row_number, row in enumerate(reader, start=2):
+                if row.get("__extra_fields__"):
+                    errors.append(f"{record_name} CSV row {row_number}: too many columns")
+                    continue
+
                 values = {key: value for key, value in row.items() if key != "__extra_fields__"}
                 if not any(value is not None and str(value).strip() for value in values.values()):
                     continue
 
-                if row.get("__extra_fields__"):
-                    errors.append(f"{record_name} CSV row {row_number}: too many columns")
-                    continue
+                rows_seen += 1
+                if rows_seen > MAX_CSV_ROWS:
+                    errors.append(
+                        f"{record_name} CSV exceeds the {MAX_CSV_ROWS:,}-row import limit"
+                    )
+                    break
 
                 payload = {key: value for key, value in values.items() if value is not None}
                 for optional_field in optional_fields:
@@ -102,11 +110,6 @@ def _read_csv(
                 seen_ids.add(identifier)
                 records.append(record)
 
-                if len(records) > MAX_CSV_ROWS:
-                    errors.append(
-                        f"{record_name} CSV exceeds the {MAX_CSV_ROWS:,}-row import limit"
-                    )
-                    break
     except CSVImportError:
         raise
     except (OSError, UnicodeError, csv.Error) as exc:
