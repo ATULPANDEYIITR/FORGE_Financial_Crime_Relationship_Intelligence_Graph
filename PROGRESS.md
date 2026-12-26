@@ -99,3 +99,35 @@ The original repository was a starter: a placeholder main.py, a README title onl
 2. Build and run the Docker/Compose deployment in an environment with Docker installed.
 3. Create backup/release tags using a tag-capable GitHub operation.
 4. Deploy only after reviewed production hosting, authentication, privacy, encryption, monitoring, and backup configuration exists.
+
+
+## 2026-12-26 development pass: validated CSV ingestion
+
+- Inspected the actual default-branch tree, API, CLI, configuration, Pydantic schemas, SQLite repository, graph-analysis implementation, tests, CI workflow, Docker configuration, README, changelog, and prior progress record.
+- Confirmed that main commit `d8deca5bc1017bbfa7b0590bbade9b1626389eb2` passed hosted CI run #33 before this development pass.
+- Created `feat/validated-csv-ingestion` from the inspected main head; no changes were made to main or the existing backup branch.
+- Added CSV parsing through the existing Pydantic request schemas, strict headers, duplicate detection, safe row-level diagnostics, UTF-8/BOM handling, and a 50,000-row per-file cap.
+- Added all-or-nothing SQLite batch imports with writer-lock preflight, foreign-key checks, audit correlation, and rollback-based dry runs.
+- Added CLI coverage and documentation for entity/transaction CSV onboarding.
+- Hosted pull-request CI run #37 (`51908696409`) passed on the final feature/test commit `2e14d53b6df9d19eadc19e676f21f301dd2cce46`: all six Ubuntu/Windows × Python 3.11, 3.12, and 3.13 jobs succeeded. Each Ubuntu job passed 50 tests; each Windows job passed 49 tests with one POSIX-only permission test skipped. Ruff passed in all six jobs.
+- The same hosted run passed Docker Compose configuration validation, image build, and the restricted-container smoke test, including effective non-root execution, read-only root filesystem, all capabilities dropped, no-new-privileges, loopback-only binding, service health, authenticated access, and unauthenticated HTTP 401 behavior.
+- Test runs reported one upstream Starlette/httpx deprecation warning each; this did not fail lint or tests and was not suppressed.
+
+
+## 2026-12-26 application workbench and deployment refinement
+
+- Expanded the local-first backend into a same-origin responsive analyst workbench served by FastAPI.
+- Added overview metrics, entity creation/register/search, transaction creation/ledger search, rule-signal filtering, bounded SVG relationship graph, selectable entity investigations, and audit-event review.
+- Connected the workbench to the existing API and database; no parallel data store or new runtime dependency was introduced.
+- API-key entry is held in browser JavaScript memory only and is not persisted to localStorage or sessionStorage. Reconnection is required after page reload.
+- Added Content-Security-Policy for the workbench/assets, no-store headers for API responses, and X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and Permissions-Policy headers.
+- Packaged HTML, CSS, and JavaScript assets with the Python distribution and bumped application/package version to 0.2.0.
+- Hardened Compose with init, PID limit, memory/CPU limits, stop grace period, no-execute temporary filesystem, and rotating JSON logs.
+- Added analyst user guide, deployment/backup/restore guide, and explicit production-readiness gates.
+- Extended CI to check browser JavaScript syntax, build a wheel and verify all workbench assets are included, and exercise the root workbench and asset route in the container smoke test.
+- Hosted CI run #40 (`51912204483`) passed on application commit `5505505148d30d82464578a0ef5b45ff1411e028`.
+- All six Ubuntu/Windows × Python 3.11, 3.12, and 3.13 jobs passed Ruff, JavaScript syntax checking, pytest, and wheel packaging. Ubuntu jobs passed 53 tests each; Windows jobs passed 52 tests each with one POSIX-only permission test skipped.
+- The Docker Compose job passed configuration validation, Docker image build, and runtime smoke test. It verified effective restricted-container settings, health, the workbench HTML route, JavaScript asset delivery, authenticated summary access, and unauthenticated HTTP 401 behavior.
+- No public deployment was performed. No hosting credentials or institution-approved production environment were available.
+- Production limitations remain: shared-key rather than named-user/RBAC identity; SQLite single-node constraints; no built-in at-rest encryption; local audit records are not tamper-proof against direct database administrators; no included TLS reverse proxy, central monitoring/log pipeline, automated backup scheduler, or institution-specific model validation.
+- No representative performance benchmark or full browser-driven visual end-to-end test has been executed. The interface was tested through HTTP/API tests, JavaScript syntax checks, packaged-wheel checks, and container route smoke tests.

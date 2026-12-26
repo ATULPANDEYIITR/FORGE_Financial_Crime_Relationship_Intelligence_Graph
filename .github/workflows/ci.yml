@@ -32,8 +32,14 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Lint
         run: ruff check .
+      - name: Check browser script syntax
+        run: node --check src/forge/static/app.js
       - name: Test
         run: pytest -q
+      - name: Build wheel and verify packaged workbench
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python -c "import pathlib, zipfile; wheel = next(pathlib.Path('dist').glob('*.whl')); archive = zipfile.ZipFile(wheel); required = {'forge/static/index.html', 'forge/static/app.js', 'forge/static/styles.css'}; missing = required - set(archive.namelist()); assert not missing, missing"
 
   container:
     name: Docker Compose smoke test
@@ -94,6 +100,8 @@ jobs:
           test "$host_bind" = "127.0.0.1"
 
           curl --fail --silent --show-error http://127.0.0.1:8000/api/v1/health
+          curl --fail --silent --show-error http://127.0.0.1:8000/ | grep -q 'analyst-workbench'
+          curl --fail --silent --show-error http://127.0.0.1:8000/assets/app.js | grep -q 'X-API-Key'
           curl --fail --silent --show-error \
             -H "X-API-Key: $api_key" \
             http://127.0.0.1:8000/api/v1/analytics/summary

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forge-financial-crime-graph"
-version = "0.1.0"
+version = "0.2.0"
 description = "Explainable relationship graph analysis for synthetic financial-crime investigations"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -38,3 +38,6 @@ src = ["src"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["B008", "E501"]
+
+[tool.setuptools.package-data]
+forge = ["static/*.html", "static/*.css", "static/*.js"]

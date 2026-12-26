@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     FORGE_HOST=0.0.0.0 \
-    FORGE_DATABASE_PATH=/data/forge.db
+    FORGE_DATABASE_PATH=/data/forge.db \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
 COPY requirements.txt ./requirements.txt

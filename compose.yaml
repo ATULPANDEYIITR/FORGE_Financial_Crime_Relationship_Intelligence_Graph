@@ -3,6 +3,16 @@ services:
     build: .
     image: forge-financial-crime-graph:local
     restart: unless-stopped
+    init: true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.50
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     env_file:
       - .env
     environment:
@@ -15,7 +25,7 @@ services:
       - forge-data:/data
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:rw,noexec,nosuid,size=16m
     security_opt:
       - no-new-privileges:true
     cap_drop:

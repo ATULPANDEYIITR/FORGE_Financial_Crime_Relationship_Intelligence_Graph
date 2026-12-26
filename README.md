@@ -17,6 +17,21 @@ FORGE is a local-first relationship-analysis service for exploring synthetic or 
 - Request-correlated audit events for entity creation, transaction creation, and investigation views.
 - Automated tests, CI, Docker, and local-only Compose configuration.
 
+## Analyst workbench
+
+The FastAPI service serves a responsive analyst application at [http://127.0.0.1:8000/](http://127.0.0.1:8000/). The interface uses the existing REST API and database; it does not require a separate frontend server.
+
+Workbench capabilities:
+- Monitoring overview with entity, transaction, relationship, and investigative-signal counts.
+- Entity creation, searchable entity register, and direct investigation actions.
+- Transaction creation with entity selection and API-side validation.
+- Filterable rule-based signals with explanations and supporting evidence references.
+- Bounded SVG relationship graph; select a node to open an investigation.
+- One- or two-hop investigations with connected entities, signals, and matching transactions.
+- Latest audit-event review and request-correlation identifiers.
+
+The workbench is served from the same origin as the API. When an API key is configured, enter it through the API connection dialog. The browser holds the key in JavaScript memory only; it is not written to localStorage or sessionStorage and is cleared when the page reloads or closes. Use HTTPS behind a TLS-terminating reverse proxy for remote access. A shared API key is not an analyst identity or an RBAC system.
+
 ## Requirements
 
 - Python 3.11 or newer.
@@ -63,6 +78,35 @@ forge seed-demo
 ~~~
 
 The command inserts fictional entities and transactions. It is idempotent: identifiers already present are not overwritten. The records intentionally exercise example graph signals and are not based on real people, accounts, or investigations.
+
+## CSV data ingestion
+
+Import governed entity and transaction datasets directly from UTF-8 CSV files. The command validates the complete input through the same Pydantic request schemas used by the API, then performs all selected inserts and their audit events in one SQLite transaction.
+
+Run a dry run first. It executes database-level uniqueness and foreign-key checks, then rolls back without leaving entity, transaction, or audit rows:
+
+```bash
+forge import-csv --entities data/entities.csv --transactions data/transactions.csv --dry-run
+```
+
+Commit the validated batch:
+
+```bash
+forge import-csv --entities data/entities.csv --transactions data/transactions.csv
+```
+
+Either file may be omitted when importing only entities or only transactions. Transaction-only imports must reference entities already stored in FORGE. Entity and transaction identifiers must be unique both within the file and against the database; conflicts reject the entire batch rather than silently skipping or replacing data.
+
+CSV headers:
+
+| File | Required columns | Optional columns |
+|---|---|---|
+| Entities | `entity_id`, `name` | `entity_type`, `jurisdiction` |
+| Transactions | `transaction_id`, `from_entity_id`, `to_entity_id`, `amount`, `currency`, `occurred_at` | `channel`, `status` |
+
+The transaction timestamp must be ISO 8601. Currency must use three uppercase letters. Optional fields use the same defaults as API ingestion when omitted. UTF-8 with or without a byte-order mark is supported. Each CSV file is limited to 50,000 data rows; duplicate headers, unknown columns, malformed rows, and missing transaction references are rejected. Validation diagnostics identify row and field names without echoing input values. A successful import emits one correlated audit event per inserted record under the operation's `import_id`.
+
+The import is atomic across both supplied files: any validation or database constraint failure prevents all batch records and audit events from being committed. Dry-run mode validates database constraints by running the inserts inside a transaction that is rolled back. CSV import is an operator-run CLI operation; it does not expose a file-upload endpoint or make files available over the API. Apply your organization's data authorization, minimization, retention, and handling rules before importing sensitive records.
 
 ## Database backup and restore
 
@@ -236,7 +280,7 @@ docker compose ps
 docker compose logs -f forge
 ~~~
 
-Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, and has a health check. Hosted CI inspects the running container and verifies the effective non-root user/UID, read-only root filesystem, all-capabilities-dropped setting, no-new-privileges option, and loopback-only host binding. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
+Compose binds the API only to 127.0.0.1:8000 on the host and stores SQLite data in the named forge-data volume. The container runs as a non-root user, drops Linux capabilities, uses a read-only root filesystem, has a health check, a no-execute temporary filesystem, a PID limit, bounded CPU and memory, and rotating JSON logs. Hosted CI inspects the running container and verifies the effective non-root user/UID, read-only root filesystem, all-capabilities-dropped setting, no-new-privileges option, and loopback-only host binding. Stop it with docker compose down. The named volume remains in place; the project does not delete it automatically. GitHub Actions performs a Docker Compose smoke test on every push after the Python matrix passes; this verifies image build and container startup but does not deploy the service to a public host.
 
 Do not expose the port publicly without a reviewed TLS-terminating reverse proxy, strong secrets management, access controls, audit logging, encryption, backup/restore procedures, and operational monitoring.
 
@@ -262,6 +306,12 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 - HTTP 422: check the schema, uppercase three-letter currency, positive amount, timestamp, and identifier format.
 - Database locked or unavailable: stop duplicate local processes, verify data-directory write permissions, and check disk space. SQLite uses a 10-second busy timeout. The health endpoint returns HTTP 503 when the database integrity check fails.
 - No alerts: confirm transactions have status posted and tune rule thresholds. No alerts is not proof of low risk.
+
+## Project documentation
+
+- [Analyst workbench user guide](docs/USER_GUIDE.md)
+- [Deployment and backup/restore guide](docs/DEPLOYMENT.md)
+- [Production-readiness assessment and go-live gates](docs/PRODUCTION_READINESS.md)
 
 ## License
 
