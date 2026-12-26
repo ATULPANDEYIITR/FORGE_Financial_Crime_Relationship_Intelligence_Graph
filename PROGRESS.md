@@ -109,4 +109,6 @@ The original repository was a starter: a placeholder main.py, a README title onl
 - Added CSV parsing through the existing Pydantic request schemas, strict headers, duplicate detection, safe row-level diagnostics, UTF-8/BOM handling, and a 50,000-row per-file cap.
 - Added all-or-nothing SQLite batch imports with writer-lock preflight, foreign-key checks, audit correlation, and rollback-based dry runs.
 - Added CLI coverage and documentation for entity/transaction CSV onboarding.
-- Validation for this pass is pending hosted CI; no test result is claimed until the new branch workflow reports its conclusion.
+- Hosted pull-request CI run #37 (`51908696409`) passed on the final feature/test commit `2e14d53b6df9d19eadc19e676f21f301dd2cce46`: all six Ubuntu/Windows × Python 3.11, 3.12, and 3.13 jobs succeeded. Each Ubuntu job passed 50 tests; each Windows job passed 49 tests with one POSIX-only permission test skipped. Ruff passed in all six jobs.
+- The same hosted run passed Docker Compose configuration validation, image build, and the restricted-container smoke test, including effective non-root execution, read-only root filesystem, all capabilities dropped, no-new-privileges, loopback-only binding, service health, authenticated access, and unauthenticated HTTP 401 behavior.
+- Test runs reported one upstream Starlette/httpx deprecation warning each; this did not fail lint or tests and was not suppressed.
