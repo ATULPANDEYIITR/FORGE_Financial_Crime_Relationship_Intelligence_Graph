@@ -307,6 +307,12 @@ Do not expose the port publicly without a reviewed TLS-terminating reverse proxy
 - Database locked or unavailable: stop duplicate local processes, verify data-directory write permissions, and check disk space. SQLite uses a 10-second busy timeout. The health endpoint returns HTTP 503 when the database integrity check fails.
 - No alerts: confirm transactions have status posted and tune rule thresholds. No alerts is not proof of low risk.
 
+## Project documentation
+
+- [Analyst workbench user guide](docs/USER_GUIDE.md)
+- [Deployment and backup/restore guide](docs/DEPLOYMENT.md)
+- [Production-readiness assessment and go-live gates](docs/PRODUCTION_READINESS.md)
+
 ## License
 
 No license has been added or changed. All rights remain with the repository owner unless a license is added separately.

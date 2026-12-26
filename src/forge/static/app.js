@@ -94,7 +94,7 @@ function drawGraph(targetId,data){
  const target=$(targetId);target.replaceChildren();if(!data?.nodes?.length){const p=document.createElement("p");p.className="empty";p.textContent="No graph nodes available. Add entities and posted transactions.";target.append(p);return;}
  const w=1000,h=targetId==="overview-graph"?260:520,cx=w/2,cy=h/2,r=Math.min(w*.36,h*.37),nodes=data.nodes.slice(0,60),positions=new Map();
  nodes.forEach((n,i)=>{const a=2*Math.PI*i/nodes.length-Math.PI/2;positions.set(n.id,{x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r});});
- const image=svg("svg",{viewBox:"0 0 "+w+" "+h,role:"img","aria-label":"Directed transaction relationship network"});
+ const image=svg("svg",{viewBox:"0 0 "+w+" "+h,role:"group","aria-label":"Directed transaction relationship network"});
  const defs=svg("defs"),marker=svg("marker",{id:"arrow-"+targetId,viewBox:"0 0 10 10",refX:"9",refY:"5",markerWidth:"5",markerHeight:"5",orient:"auto"});
  marker.append(svg("path",{d:"M 0 0 L 10 5 L 0 10 z",fill:"#6c85a8"}));defs.append(marker);image.append(defs);
  (data.edges||[]).forEach(e=>{const a=positions.get(e.source),b=positions.get(e.target);if(a&&b)image.append(svg("line",{x1:a.x,y1:a.y,x2:b.x,y2:b.y,class:"graph-edge","marker-end":"url(#arrow-"+targetId+")"}));});
