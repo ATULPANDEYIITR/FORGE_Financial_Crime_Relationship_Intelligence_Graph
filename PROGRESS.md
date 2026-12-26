@@ -99,3 +99,14 @@ The original repository was a starter: a placeholder main.py, a README title onl
 2. Build and run the Docker/Compose deployment in an environment with Docker installed.
 3. Create backup/release tags using a tag-capable GitHub operation.
 4. Deploy only after reviewed production hosting, authentication, privacy, encryption, monitoring, and backup configuration exists.
+
+
+## 2026-12-26 development pass: validated CSV ingestion
+
+- Inspected the actual default-branch tree, API, CLI, configuration, Pydantic schemas, SQLite repository, graph-analysis implementation, tests, CI workflow, Docker configuration, README, changelog, and prior progress record.
+- Confirmed that main commit `d8deca5bc1017bbfa7b0590bbade9b1626389eb2` passed hosted CI run #33 before this development pass.
+- Created `feat/validated-csv-ingestion` from the inspected main head; no changes were made to main or the existing backup branch.
+- Added CSV parsing through the existing Pydantic request schemas, strict headers, duplicate detection, safe row-level diagnostics, UTF-8/BOM handling, and a 50,000-row per-file cap.
+- Added all-or-nothing SQLite batch imports with writer-lock preflight, foreign-key checks, audit correlation, and rollback-based dry runs.
+- Added CLI coverage and documentation for entity/transaction CSV onboarding.
+- Validation for this pass is pending hosted CI; no test result is claimed until the new branch workflow reports its conclusion.

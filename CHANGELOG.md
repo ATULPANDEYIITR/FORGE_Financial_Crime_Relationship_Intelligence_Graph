@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add validated CSV ingestion for entity and transaction records, with 50,000-row file caps, dry-run database validation, atomic batch writes, and correlated audit events.
+
 - Enforce graph relationship caps during analysis and report truncated snapshots.
 - Add supporting transaction IDs to velocity, counterparty-hub and circular-flow alerts.
 - Return HTTP 503 when database readiness checks fail.

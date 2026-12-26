@@ -64,6 +64,35 @@ forge seed-demo
 
 The command inserts fictional entities and transactions. It is idempotent: identifiers already present are not overwritten. The records intentionally exercise example graph signals and are not based on real people, accounts, or investigations.
 
+## CSV data ingestion
+
+Import governed entity and transaction datasets directly from UTF-8 CSV files. The command validates the complete input through the same Pydantic request schemas used by the API, then performs all selected inserts and their audit events in one SQLite transaction.
+
+Run a dry run first. It executes database-level uniqueness and foreign-key checks, then rolls back without leaving entity, transaction, or audit rows:
+
+```bash
+forge import-csv --entities data/entities.csv --transactions data/transactions.csv --dry-run
+```
+
+Commit the validated batch:
+
+```bash
+forge import-csv --entities data/entities.csv --transactions data/transactions.csv
+```
+
+Either file may be omitted when importing only entities or only transactions. Transaction-only imports must reference entities already stored in FORGE. Entity and transaction identifiers must be unique both within the file and against the database; conflicts reject the entire batch rather than silently skipping or replacing data.
+
+CSV headers:
+
+| File | Required columns | Optional columns |
+|---|---|---|
+| Entities | `entity_id`, `name` | `entity_type`, `jurisdiction` |
+| Transactions | `transaction_id`, `from_entity_id`, `to_entity_id`, `amount`, `currency`, `occurred_at` | `channel`, `status` |
+
+The transaction timestamp must be ISO 8601. Currency must use three uppercase letters. Optional fields use the same defaults as API ingestion when omitted. UTF-8 with or without a byte-order mark is supported. Each CSV file is limited to 50,000 data rows; duplicate headers, unknown columns, malformed rows, and missing transaction references are rejected. Validation diagnostics identify row and field names without echoing input values. A successful import emits one correlated audit event per inserted record under the operation's `import_id`.
+
+The import is atomic across both supplied files: any validation or database constraint failure prevents all batch records and audit events from being committed. Dry-run mode validates database constraints by running the inserts inside a transaction that is rolled back. CSV import is an operator-run CLI operation; it does not expose a file-upload endpoint or make files available over the API. Apply your organization's data authorization, minimization, retention, and handling rules before importing sensitive records.
+
 ## Database backup and restore
 
 Create a consistent SQLite backup using the SQLite online backup API. The default destination is a timestamped file under backups/:

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from forge.config import Settings
+from forge.csv_import import CSVImportError, load_csv_batch
 from forge.schemas import EntityCreate, TransactionCreate
 from forge.storage import DuplicateRecordError, Storage
 
@@ -75,6 +78,15 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="insert the fictional demonstration dataset")
 
+    import_parser = commands.add_parser(
+        "import-csv", help="validate and atomically import entity and transaction CSV files"
+    )
+    import_parser.add_argument("--entities", type=Path, help="entity CSV file")
+    import_parser.add_argument("--transactions", type=Path, help="transaction CSV file")
+    import_parser.add_argument(
+        "--dry-run", action="store_true", help="validate database constraints and roll back"
+    )
+
     backup_parser = commands.add_parser("backup", help="create a consistent SQLite backup")
     backup_parser.add_argument("--destination", type=Path)
 
@@ -86,6 +98,49 @@ def main() -> None:
     restore_parser.add_argument("--destination", type=Path, required=True)
 
     args = parser.parse_args()
+
+    if args.command == "import-csv":
+        if args.entities is None and args.transactions is None:
+            parser.error("import-csv requires --entities, --transactions, or both")
+        try:
+            batch = load_csv_batch(
+                entities_path=args.entities,
+                transactions_path=args.transactions,
+            )
+        except CSVImportError as exc:
+            print(
+                json.dumps({"status": "invalid", "errors": list(exc.errors)}, indent=2),
+                file=sys.stderr,
+            )
+            raise SystemExit(2) from exc
+
+        settings = Settings.from_env()
+        storage = Storage(settings.database_path)
+        import_id = uuid.uuid4().hex
+        try:
+            counts = storage.import_records(
+                batch.entities,
+                batch.transactions,
+                request_id=import_id,
+                dry_run=args.dry_run,
+            )
+        except (DuplicateRecordError, ValueError) as exc:
+            print(json.dumps({"status": "rejected", "error": str(exc)}, indent=2), file=sys.stderr)
+            raise SystemExit(2) from exc
+
+        print(
+            json.dumps(
+                {
+                    "status": "validated" if args.dry_run else "imported",
+                    "import_id": import_id,
+                    "dry_run": args.dry_run,
+                    **counts,
+                },
+                indent=2,
+            )
+        )
+        return
+
     if args.command == "verify-backup":
         valid = Storage.verify_database_file(args.backup_path)
         print(json.dumps({"backup": str(args.backup_path), "valid": valid}, indent=2))

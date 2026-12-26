@@ -442,3 +442,102 @@ class Storage:
                 and self._has_required_schema(conn)
                 and self._has_valid_foreign_keys(conn)
             )
+
+    def import_records(
+        self,
+        entities: list[EntityCreate],
+        transactions: list[TransactionCreate],
+        *,
+        request_id: str,
+        dry_run: bool = False,
+    ) -> dict[str, int]:
+        """Insert a validated CSV batch atomically and correlate its audit events.
+
+        A dry run executes the same database constraints and insert paths, then
+        rolls the transaction back so it leaves no records or audit events.
+        """
+        entity_ids = [item.entity_id for item in entities]
+        transaction_ids = [item.transaction_id for item in transactions]
+        if len(entity_ids) != len(set(entity_ids)):
+            raise ValueError("CSV import contains duplicate entity_id values")
+        if len(transaction_ids) != len(set(transaction_ids)):
+            raise ValueError("CSV import contains duplicate transaction_id values")
+
+        staged_entity_ids = set(entity_ids)
+        referenced_entity_ids = {
+            entity_id
+            for item in transactions
+            for entity_id in (item.from_entity_id, item.to_entity_id)
+        }
+
+        try:
+            with self.connection() as conn:
+                # Reserve the writer lock before validating references so another
+                # writer cannot invalidate the pre-flight checks before inserts.
+                conn.execute("BEGIN IMMEDIATE")
+
+                missing_entity_ids = sorted(
+                    entity_id
+                    for entity_id in referenced_entity_ids - staged_entity_ids
+                    if conn.execute(
+                        "SELECT 1 FROM entities WHERE entity_id = ?", (entity_id,)
+                    ).fetchone()
+                    is None
+                )
+                if missing_entity_ids:
+                    raise ValueError(
+                        "Transactions reference unknown entities: "
+                        + ", ".join(missing_entity_ids[:20])
+                    )
+
+                for item in entities:
+                    created_at = datetime.now(UTC).isoformat()
+                    conn.execute(
+                        "INSERT INTO entities(entity_id, name, entity_type, jurisdiction, created_at) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (item.entity_id, item.name, item.entity_type, item.jurisdiction, created_at),
+                    )
+                    self._insert_audit_event(
+                        conn, "ENTITY_CREATED", "entity", item.entity_id, request_id, created_at
+                    )
+
+                for item in transactions:
+                    occurred_at = item.occurred_at.astimezone(UTC).isoformat()
+                    ingested_at = datetime.now(UTC).isoformat()
+                    conn.execute(
+                        "INSERT INTO transactions(transaction_id, from_entity_id, to_entity_id, "
+                        "amount, currency, occurred_at, channel, status) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            item.transaction_id,
+                            item.from_entity_id,
+                            item.to_entity_id,
+                            format(item.amount, "f"),
+                            item.currency,
+                            occurred_at,
+                            item.channel,
+                            item.status,
+                        ),
+                    )
+                    self._insert_audit_event(
+                        conn,
+                        "TRANSACTION_CREATED",
+                        "transaction",
+                        item.transaction_id,
+                        request_id,
+                        ingested_at,
+                    )
+
+                if dry_run:
+                    conn.rollback()
+        except sqlite3.IntegrityError as exc:
+            if self._is_unique_constraint_error(exc):
+                raise DuplicateRecordError(
+                    "CSV import conflicts with an existing entity or transaction identifier"
+                ) from exc
+            raise
+
+        return {
+            "entities_imported": len(entities),
+            "transactions_imported": len(transactions),
+        }
