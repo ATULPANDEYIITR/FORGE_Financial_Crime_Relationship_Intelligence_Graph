@@ -167,9 +167,9 @@ def test_import_csv_cli_supports_dry_run_and_commit(tmp_path, monkeypatch, capsy
 def test_csv_validation_rejects_duplicate_ids_and_unknown_columns(tmp_path) -> None:
     duplicate_ids = tmp_path / "duplicate-ids.csv"
     duplicate_ids.write_text(
-        "entity_id,name\\n"
-        "DUP-1,First\\n"
-        "DUP-1,Second\\n",
+        "entity_id,name\n"
+        "DUP-1,First\n"
+        "DUP-1,Second\n",
         encoding="utf-8",
     )
     with pytest.raises(CSVImportError, match="duplicate entity_id"):
@@ -177,8 +177,8 @@ def test_csv_validation_rejects_duplicate_ids_and_unknown_columns(tmp_path) -> N
 
     unknown_column = tmp_path / "unknown-column.csv"
     unknown_column.write_text(
-        "entity_id,name,private_note\\n"
-        "SAFE-1,Account,not-supported\\n",
+        "entity_id,name,private_note\n"
+        "SAFE-1,Account,not-supported\n",
         encoding="utf-8",
     )
     with pytest.raises(CSVImportError, match="unsupported columns"):
@@ -188,8 +188,8 @@ def test_csv_validation_rejects_duplicate_ids_and_unknown_columns(tmp_path) -> N
 def test_csv_validation_does_not_ignore_extra_columns_on_blank_rows(tmp_path) -> None:
     entities = tmp_path / "extra-blank-row.csv"
     entities.write_text(
-        "entity_id,name\\n"
-        ",,unexpected\\n",
+        "entity_id,name\n"
+        ",,unexpected\n",
         encoding="utf-8",
     )
 
@@ -200,9 +200,9 @@ def test_csv_validation_does_not_ignore_extra_columns_on_blank_rows(tmp_path) ->
 def test_csv_validation_enforces_the_row_limit_before_model_parsing(tmp_path, monkeypatch) -> None:
     entities = tmp_path / "over-limit.csv"
     entities.write_text(
-        "entity_id,name\\n"
-        "ROW-1,First\\n"
-        "ROW-2,Second\\n",
+        "entity_id,name\n"
+        "ROW-1,First\n"
+        "ROW-2,Second\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(csv_import, "MAX_CSV_ROWS", 1)
